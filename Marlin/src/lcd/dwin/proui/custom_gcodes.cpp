@@ -1,0 +1,190 @@
+/**
+ * Custom G-code implementation for PRO UI
+ * Author: Miguel A. Risco-Castillo (MRISCOC)
+ * Version: 1.4.0
+ * Date: 2023/05/03
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as
+ * published by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ */
+
+#include "../../../inc/MarlinConfigPre.h"
+
+#if ALL(DWIN_LCD_PROUI, HAS_CGCODE)
+
+#include "../../../gcode/gcode.h"
+#include "../../../libs/buzzer.h"
+#include "../../marlinui.h"
+
+#include "dwin.h"
+
+#define DEBUG_OUT ENABLED(DEBUG_DWIN)
+#include "../../../core/debug_out.h"
+
+//=============================================================================
+// Extended G-CODES
+//=============================================================================
+
+void CError() {
+  SERIAL_ECHO_START();
+  SERIAL_ECHOLNPGM("C-code Error: Not implemented in firmware");
+}
+
+#if HAS_CUSTOM_COLORS
+  // C11 Set color for UI element E
+  void C11() {
+    const int16_t E = parser.seenval('E') ? parser.value_byte() : 0; // UI element
+    switch (E) {
+      case 0:
+        DWIN_RedrawScreen();
+        break;
+      case 1: // Apply default colors
+        DWIN_ApplyColor(1);
+        break;
+      default:
+        HMI_value.Color.r = parser.seenval('R') ? parser.value_byte() : 0;
+        HMI_value.Color.g = parser.seenval('G') ? parser.value_byte() : 0;
+        HMI_value.Color.b = parser.seenval('B') ? parser.value_byte() : 0;
+        DWIN_ApplyColor(E);
+        break;
+    }
+  }
+#endif
+
+#if ENABLED(PROUI_ITEM_TRAM)
+  // Bed tramming
+  void C35() {
+    if (parser.seenval('T')) {
+      const int8_t i = parser.value_byte();
+      if (WITHIN(i, 0, 4)) tram(i);
+    }
+    TERN_(HAS_BED_PROBE, else Trammingwizard());
+  }
+#endif
+
+// Cancel a Wait for User without an Emergecy Parser
+void C108() {
+  #if DEBUG_OUT
+    DEBUG_ECHOLNPGM("wait_for_user was ", marlin.wait_for_user);
+    DEBUG_ECHOLNPGM("checkkey was ", checkkey);
+  #endif
+  TERN_(HAS_BACKLIGHT_TIMEOUT, ui.refresh_backlight_timeout();)
+  if (!ui.backlight) ui.refresh_brightness();
+  marlin.user_resume();
+  DONE_BUZZ(true);
+}
+
+#if HAS_GCODE_PREVIEW
+  // Enable or disable preview screen
+  void C250() {
+    if (parser.seenval('P')) {
+      HMI_data.EnablePreview = !!parser.value_byte();
+    }
+    SERIAL_ECHOPGM("G-code Thumbnail Preview: ");
+    SERIAL_ECHOLN(HMI_data.EnablePreview ? F("Enabled") : F("Disabled"));
+  }
+#endif
+
+#if HAS_LOCKSCREEN
+  // Lock/Unlock screen
+  void C510() {
+    if (parser.seenval('U') && parser.value_int()) DWIN_UnLockScreen();
+    else DWIN_LockScreen();
+  }
+#endif
+
+#if DEBUG_OUT
+  #include "../../../module/planner.h"
+  void C997() {
+    DWIN_RebootScreen();
+    DEBUG_ECHOLNPGM("Simulating a printer freeze");
+    while (1) {};
+  }
+#endif
+
+// Special Creality DWIN G-Codes
+void custom_gcode(const int16_t codenum) {
+  switch (codenum) {
+    #if HAS_CUSTOM_COLORS
+      case 11: C11(); break;           // Set color for UI element E
+    #endif
+    #if ENABLED(PROUI_ITEM_TRAM)
+      case 35: C35(); break;           // Launch bed tramming wizard
+    #endif
+    case 108: C108(); break;           // Cancel a Wait for User without an Emergecy Parser
+    #if HAS_GCODE_PREVIEW
+      case 250: C250(); break;         // Enable or disable preview screen
+    #endif
+    #if HAS_LOCKSCREEN
+      case 510: C510(); break;         // Lock screen
+    #endif
+    #if DEBUG_OUT
+      case 997: C997(); break;         // Simulate a printer freeze
+    #endif
+    #if PROUI_EX
+      #if HAS_MEDIA
+        case 10: ProEx.C10(); break;   // Mark the G-code file as a Configuration file
+      #endif
+      #if HAS_MESH
+        case 29: ProEx.C29(); break;   // Set probing area and mesh leveling settings
+      #endif
+      case 100: ProEx.C100(); break;   // Change Physical minimums
+      case 101: ProEx.C101(); break;   // Change Physical maximums
+      case 102: ProEx.C102(); break;   // Change Bed size
+      case 104: ProEx.C104(); break;   // Set extruder max temperature (limited by maxtemp in thermistor table)
+      case 115: ProEx.C115(); break;   // ProUI Info
+      #if ENABLED(NOZZLE_PARK_FEATURE)
+        case 125: ProEx.C125(); break; // Set park position
+      #endif
+      #if HAS_FILAMENT_SENSOR
+        case 412: ProEx.C412(); break; // Set runout sensor active mode
+      #endif
+      #if HAS_EXTRUDERS
+        case 562: ProEx.C562(); break; // Invert Extruder
+      #endif
+      #if HAS_TOOLBAR
+        case 810: ProEx.C810(); break; // Config toolbar
+      #endif
+      case 851: ProEx.C851(); break;   // If has probe, set Z feed rate and multiple probes. If not, set manual Z-Offset
+    #endif
+    default: CError(); break;
+  }
+}
+
+#if PROUI_EX
+  void custom_gcode_report(const bool forReplay/*=true*/) {
+    #if HAS_MESH
+      ProEx.C29_report(forReplay);
+    #endif
+    ProEx.C100_report(forReplay);
+    ProEx.C101_report(forReplay);
+    ProEx.C102_report(forReplay);
+    ProEx.C104_report(forReplay);
+    #if ENABLED(NOZZLE_PARK_FEATURE)
+      ProEx.C125_report(forReplay);
+    #endif
+    #if HAS_FILAMENT_SENSOR
+      ProEx.C412_report(forReplay);
+    #endif
+    #if HAS_EXTRUDERS
+      ProEx.C562_report(forReplay);
+    #endif
+    #if HAS_TOOLBAR
+      ProEx.C810_report(forReplay);
+    #endif
+    ProEx.C851_report(forReplay);
+  }
+#endif
+
+#endif // DWIN_LCD_PROUI && HAS_CGCODE
