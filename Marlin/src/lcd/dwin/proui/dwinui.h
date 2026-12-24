@@ -569,7 +569,15 @@ namespace DWINUI {
     Draw_Button(color, bcolor, x1, y1, x2, y2, FTOP(caption));
   }
   inline void Draw_Button(FSTR_P caption, uint16_t x, uint16_t y) {
+    #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+      // The stock page uses black body text, but modal buttons have a dark
+      // surface; select readable text from the actual (possibly saved) color.
+      const uint16_t bg=buttoncolor;
+      const bool light=(uint32_t(bg>>11)*299*2u + uint32_t((bg>>5)&63)*587u + uint32_t(bg&31)*114*2u) >= 31500;
+      Draw_Button(light?uint16_t(0):uint16_t(0xffff),bg,x,y,x+99,y+37,caption);
+    #else
     Draw_Button(textcolor, buttoncolor, x, y, x + 99, y + 37, caption);
+    #endif
   }
 
   void Draw_Button(uint8_t id, uint16_t x, uint16_t y);

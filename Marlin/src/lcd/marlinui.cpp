@@ -2055,7 +2055,10 @@ uint8_t expand_u8str_P(char * const outstr, PGM_P const ptpl, const int8_t ind, 
       }
     }
 
-    reinit_lcd(); // Revive a noisy shared SPI LCD
+    // Stock landscape Aquila has a dedicated serial DWIN, not a shared SPI LCD.
+    // Re-handshaking here would issue SetDir + Frame_Clear on every SD transition,
+    // wiping even unrelated UI panes. Keep normal media and refresh handling.
+    IF_DISABLED(AQUILA_PROUI_LANDSCAPE, reinit_lcd();)
 
     refresh();
 

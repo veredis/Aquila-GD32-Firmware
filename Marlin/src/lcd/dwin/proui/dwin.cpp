@@ -24,6 +24,9 @@
 #if ENABLED(DWIN_LCD_PROUI)
 
 #include "dwin_popup.h"
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  #include "../common/aquila_stock.h"
+#endif
 #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
   #include "../../../feature/bedlevel/aquila_geometry.h"
 #endif
@@ -336,18 +339,37 @@ TERN_(HAS_PROUI_MESH_EDIT, MenuItemClass *EditZValueItem   = nullptr;)
 //
 void ICON_Button(const bool selected, const int iconid, const frame_rect_t &ico, FSTR_P caption) {
   #if ENABLED(AQUILA_PROUI_LANDSCAPE)
-    // Full-size upright stock icons: 2x2 idle, or one 3-button bottom strip
-    // while printing. The logo is omitted on the home screen to make room.
-    const bool printbar = iconid >= ICON_Setup_0 && iconid <= ICON_Stop_1;
-    const uint16_t y = printbar ? 150 : ico.y < 200 ? 29 : 140;
-    aquila_land::Physical native;
-    DWINUI::Draw_IconWB(iconid + selected, ico.x, y);
-    if (selected) {
-      DWIN_Draw_Rectangle(0, HMI_data.Cursor_Color, ico.x, y, ico.x+ico.w-1, y+99);
-      DWIN_Draw_Rectangle(0, HMI_data.Cursor_Color, ico.x+1, y+1, ico.x+ico.w-2, y+98);
+    // Stock tiles are 140x90 and print actions 70x70. Both are opaque ROM
+    // sprites, so draw the selected variant directly (no erase/redraw flash).
+    aquila_land::Physical physical;
+    if (iconid>=ICON_Setup_0 && iconid<=ICON_Stop_1) {
+      const uint8_t id=iconid==ICON_Setup_0?19:iconid==ICON_Pause_0?17:iconid==ICON_Continue_0?15:13;
+      const uint16_t x=ico.x+5, y=154;
+      DWIN_ICON_Show(true,false,false,9,id+selected,x,y);
+      // Clear just the caption band when swapping Pause / Resume.
+      DWIN_Draw_Rectangle(1,HMI_data.Background_Color,ico.x,y+71,ico.x+79,y+90);
+      DWINUI::Draw_CenteredString(false,font8x16,HMI_data.Text_Color,HMI_data.Background_Color,
+        ico.x,ico.x+79,y+73,FTOP(caption));
+      return;
     }
-    DWINUI::Draw_CenteredString(false, font8x16, HMI_data.Text_Color, HMI_data.Background_Color,
-       ico.x, ico.x+ico.w-1, y+72, FTOP(caption));
+    const bool right=ico.x>=100, lower=ico.y>=200;
+    const uint16_t x=right?149:3, y=lower?145:39;
+    if (iconid==ICON_Print_0 || iconid==ICON_Control_0) {
+      DWIN_ICON_Show(true,false,false,3,(iconid==ICON_Print_0?3:7)+selected,x,y);
+    } else if (iconid==ICON_Prepare_0) {
+      // 3:11 literally reads "Setting"; the stock blank gear (9:5/6) permits the true label.
+      DWIN_ICON_Show(true,false,false,9,5+selected,x,y);
+      DWINUI::Draw_CenteredString(false,font8x16,0xffff,0,x,x+139,y+62,FTOP(caption));
+    } else {
+      // No stock Level tile. Use the measured 140x90 cell and simple bed mesh glyph.
+      const uint16_t fill=selected?aquila_stock::red:0x2104;
+      DWIN_Draw_Rectangle(1,fill,x+1,y+1,x+138,y+88);
+      for(uint8_t i=0;i<3;i++) {
+        DWIN_Draw_Line(0xffff,x+56+i*13,y+14,x+56+i*13,y+40);
+        DWIN_Draw_Line(0xffff,x+56,y+14+i*13,x+82,y+14+i*13);
+      }
+      DWINUI::Draw_CenteredString(false,font8x16,0xffff,fill,x,x+139,y+62,FTOP(caption));
+    }
   #else
   DWINUI::Draw_IconWB(iconid + selected, ico.x, ico.y);
   if (selected) {
@@ -476,7 +498,11 @@ uint32_t GetHash(char * str) {
 void DWIN_CheckStatusMessage() {
   static MString<>::hash_t old_hash = 0x0000;
   const MString<>::hash_t hash = ui.status_message.hash();
-  hash_changed = hash != old_hash;
+  #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+    hash_changed |= hash != old_hash; // do not lose a pending draw to a repeated set
+  #else
+    hash_changed = hash != old_hash;
+  #endif
   old_hash = hash;
 }
 
@@ -541,33 +567,58 @@ void Draw_Print_Labels() {
 
 #if ENABLED(SHOW_PROGRESS_PERCENT)
   static uint8_t _percent_done = 100;
-  void Draw_Print_ProgressBar() {
+  void Draw_Print_ProgressBar(const bool force = true) {
     #if ENABLED(AQUILA_PROUI_LANDSCAPE)
-      DWIN_Draw_Rectangle(1, HMI_data.Indicator_Color, 15, 93, 257, 113);
+      // right is exclusive. A one-percent tick changes only two or three
+      // columns; repainting the entire bar's two layers made it flash.
+      constexpr uint16_t left=15, right=258;
+      static uint16_t oldcut=0xffff;
+      const uint16_t cut=left+(right-left)*uint16_t(_MIN(_percent_done,100))/100;
+      if (force || oldcut==0xffff) {
+        if (cut>left) DWIN_Draw_Rectangle(1,HMI_data.Indicator_Color,left,93,cut-1,113);
+        if (cut<right) DWIN_Draw_Rectangle(1,HMI_data.Barfill_Color,cut,93,right-1,113);
+      }
+      else if (cut>oldcut) DWIN_Draw_Rectangle(1,HMI_data.Indicator_Color,oldcut,93,cut-1,113);
+      else if (cut<oldcut) DWIN_Draw_Rectangle(1,HMI_data.Barfill_Color,cut,93,oldcut-1,113);
+      else return;
+      oldcut=cut;
     #else
+      UNUSED(force);
       DWINUI::Draw_IconWB(ICON_Bar, 15, 93);
+      DWIN_Draw_Rectangle(1, HMI_data.Barfill_Color, 15 + (_percent_done * 242) / 100, 93, 257, 113);
     #endif
-    DWIN_Draw_Rectangle(1, HMI_data.Barfill_Color, 15 + (_percent_done * 242) / 100, 93, 257, 113);
     DWINUI::Draw_String(HMI_data.PercentTxt_Color, HMI_data.Background_Color, 117, 133, pcttostrpctrj(_percent_done));
   }
 #endif
 
 #if ENABLED(SHOW_ELAPSED_TIME)
-  void Draw_Print_ProgressElapsed() {
+  void Draw_Print_ProgressElapsed(const bool force = true) {
     const duration_t elapsed = print_job_timer.duration(); // Print timer
     char buf[16];
     const bool has_days = (elapsed.value > 60*60*24L);
     elapsed.toDigital(buf, has_days);
+    #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+      static aquila_land::ClockCell cell{};
+      if (!cell.change(buf, force)) return;
+    #else
+      UNUSED(force);
+    #endif
     DWINUI::Draw_String(HMI_data.Text_Color, HMI_data.Background_Color, 45, 192, buf);
   }
 #endif
 
 #if ENABLED(SHOW_REMAINING_TIME)
-  void Draw_Print_ProgressRemain() {
+  void Draw_Print_ProgressRemain(const bool force = true) {
     const duration_t remain_time = ui.get_remaining_time();
     char buf[16];
     const bool has_days = (remain_time.value > 60*60*24L);
     remain_time.toDigital(buf, has_days);
+    #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+      static aquila_land::ClockCell cell{};
+      if (!cell.change(buf, force)) return;
+    #else
+      UNUSED(force);
+    #endif
     DWINUI::Draw_String(HMI_data.Text_Color, HMI_data.Background_Color, 181, 192, buf);
   }
 #endif
@@ -636,7 +687,9 @@ void Goto_PrintProcess() {
     checkkey = PrintProcess;
     select_print.reset();
     Draw_PrintProcess();
-    TERN_(DASH_REDRAW, DWIN_RedrawDash();)
+    #if DASH_REDRAW && DISABLED(AQUILA_PROUI_LANDSCAPE)
+      DWIN_RedrawDash();
+    #endif // landscape left-pane transitions preserve the right pane
   }
   DWIN_UpdateLCD();
 }
@@ -804,6 +857,10 @@ void _draw_feedrate() {
     else {
       static int16_t _feedrate = 100;
       if (blink && _should_redraw == true) {
+        #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+          _should_redraw = false;
+          _feedrate = motion.feedrate_percentage;
+        #endif
         DWINUI::Draw_String(DWIN_FONT_STAT, HMI_data.Indicator_Color, HMI_data.Background_Color, 116 + 4 * STAT_CHR_W + 2, 384, F(" %"));
         DWINUI::Draw_Int(DWIN_FONT_STAT, HMI_data.Indicator_Color, HMI_data.Background_Color, 3, 116 + 2 * STAT_CHR_W, 384, motion.feedrate_percentage);
       }
@@ -828,6 +885,40 @@ void _draw_xyz_position(const bool force) {
   _update_axis_value(Z_AXIS, 197, 457, force);
 }
 
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  // Stock status glyphs have opaque backgrounds: periodically erasing their
+  // cells and sending them again creates a visible flash with no new data.
+  // Keep those glyphs stable. Only the adjacent 2px signal strip is dynamic.
+  void Draw_Landscape_Indicators(const bool force) {
+    if (aquila_land::fatal) return;
+    const bool thumb=aquila_land::thumbnail;
+    const auto mark=[force,thumb](const uint8_t row, const bool on) {
+      static uint8_t valid=0, active=0;
+      if (thumb && row>1) return;
+      const uint8_t mask=1U<<row;
+      if (!force && (valid & mask) && bool(active & mask)==on) return;
+      valid |= mask;
+      if (on) active |= mask; else active &= ~mask;
+      const uint16_t y=(thumb?202:7)+row*(thumb?24:27)+2;
+      const uint16_t bg=HMI_data.Background_Color;
+      aquila_land::Physical native;
+      DWIN_Draw_Rectangle(1,on ? (bg==0xF800 ? 0xFFFF : 0xF800) : bg,348,y,349,y+15);
+    };
+    #if HAS_HOTEND
+      mark(0,thermalManager.degHotendNear(EXT,thermalManager.degTargetHotend(EXT)) || thermalManager.isHeatingHotend(EXT));
+    #endif
+    #if HAS_HEATED_BED
+      mark(1,thermalManager.degBedNear(thermalManager.degTargetBed()) || thermalManager.isHeatingBed() || thermalManager.wholeDegBed()>44);
+    #endif
+    #if ALL(HAS_FILAMENT_SENSOR, PROUI_EX)
+      mark(3,runout.enabled && FilamentSensorDevice::poll_runout_state(0));
+    #endif
+    #if HAS_LEVELING
+      mark(5,planner.leveling_active);
+    #endif
+  }
+#endif
+
 void update_variable() {
   #if DEBUG_OUT
     DWINUI::Draw_Int(Color_Light_Red, Color_Bg_Black, 2, DWIN_WIDTH - 6 * DWINUI::fontWidth(), 6, checkkey);
@@ -846,15 +937,17 @@ void update_variable() {
     if (_new_hotend_temp) { _hotendtemp = hc; }
     if (_new_hotend_target) { _hotendtarget = ht; }
 
-    // if hotend is near target, or heating, ICON indicates hot
-    if (thermalManager.degHotendNear(EXT, ht) || thermalManager.isHeatingHotend(EXT)) {
-      DWIN_Draw_Box(1, HMI_data.Background_Color, 9, 383, 20, 20);
-      DWINUI::Draw_Icon(ICON_SetEndTemp, 9, 383);
-    }
-    else {
-      DWIN_Draw_Box(1, HMI_data.Background_Color, 9, 383, 20, 20);
-      DWINUI::Draw_Icon(ICON_HotendTemp, 9, 383);
-    }
+    #if DISABLED(AQUILA_PROUI_LANDSCAPE)
+      // Original portrait icons, including heating indication.
+      if (thermalManager.degHotendNear(EXT, ht) || thermalManager.isHeatingHotend(EXT)) {
+        DWIN_Draw_Box(1, HMI_data.Background_Color, 9, 383, 20, 20);
+        DWINUI::Draw_Icon(ICON_SetEndTemp, 9, 383);
+      }
+      else {
+        DWIN_Draw_Box(1, HMI_data.Background_Color, 9, 383, 20, 20);
+        DWINUI::Draw_Icon(ICON_HotendTemp, 9, 383);
+      }
+    #endif
   #endif // HAS_HOTEND
 
   #if HAS_HEATED_BED
@@ -866,15 +959,16 @@ void update_variable() {
     if (_new_bed_temp) { _bedtemp = bc; }
     if (_new_bed_target) { _bedtarget = bt; }
 
-    // if bed is near target, heating, or if degrees > 44, ICON indicates hot
-    if (thermalManager.degBedNear(bt) || thermalManager.isHeatingBed() || (bc > 44)) {
-      DWIN_Draw_Box(1, HMI_data.Background_Color, 9, 416, 20, 20);
-      DWINUI::Draw_Icon(ICON_BedTemp, 9, 416);
-    }
-    else {
-      DWIN_Draw_Box(1, HMI_data.Background_Color, 9, 416, 20, 20);
-      DWINUI::Draw_Icon(ICON_SetBedTemp, 9, 416);
-    }
+    #if DISABLED(AQUILA_PROUI_LANDSCAPE)
+      if (thermalManager.degBedNear(bt) || thermalManager.isHeatingBed() || (bc > 44)) {
+        DWIN_Draw_Box(1, HMI_data.Background_Color, 9, 416, 20, 20);
+        DWINUI::Draw_Icon(ICON_BedTemp, 9, 416);
+      }
+      else {
+        DWIN_Draw_Box(1, HMI_data.Background_Color, 9, 416, 20, 20);
+        DWINUI::Draw_Icon(ICON_SetBedTemp, 9, 416);
+      }
+    #endif
   #endif // HAS_HEATED_BED
 
   #if HAS_FAN
@@ -925,11 +1019,14 @@ void update_variable() {
     DWINUI::Draw_Signed_Float(DWIN_FONT_STAT, HMI_data.Indicator_Color,  HMI_data.Background_Color, 2, 2, 204, 417, _offset);
   }
 
-  #if ALL(HAS_FILAMENT_SENSOR, PROUI_EX)
-    _draw_runout_icon();
+  #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+    Draw_Landscape_Indicators(false);
+  #else
+    #if ALL(HAS_FILAMENT_SENSOR, PROUI_EX)
+      _draw_runout_icon();
+    #endif
+    _draw_ZOffsetIcon();
   #endif
-
-  _draw_ZOffsetIcon();
 }
 
 //=============================================================================
@@ -1088,7 +1185,9 @@ void Draw_Print_File_Menu() {
       }
     }
     UpdateMenu(FileMenu);
-    TERN_(DASH_REDRAW, DWIN_RedrawDash();)
+    #if DASH_REDRAW && DISABLED(AQUILA_PROUI_LANDSCAPE)
+      DWIN_RedrawDash();
+    #endif // landscape left-pane transitions preserve the right pane
   }
   else {
     if (SET_MENU(FileMenu, MSG_MEDIA_MENU, 1)) { BACK_ITEM(Goto_Main_Menu); }
@@ -1120,13 +1219,14 @@ void DWIN_Draw_Dashboard() {
     {
       aquila_land::Physical frame;
       const bool thumb=aquila_land::thumbnail;
-      DWIN_Draw_Rectangle(1,HMI_data.Background_Color,272,thumb?200:0,479,250);
-      DWIN_Draw_VLine(HMI_data.SplitLine_Color,272,0,251);
-      static const char * const labels[]={"Nozzle","Bed","Speed","Flow","Fan","Z offset","X mm","Y mm","Z mm"};
+      const uint16_t split=thumb ? 272 : 294;
+      DWIN_Draw_Rectangle(1,HMI_data.Background_Color,split,thumb?200:0,479,250);
+      DWIN_Draw_VLine(HMI_data.SplitLine_Color,split,0,251);
+      static const char * const labels[]={"Nozzle","Bed","Speed","Flow","Fan","Offset","X mm","Y mm","Z mm"};
       const uint8_t count=thumb?2:9;
       for(uint8_t i=0;i<count;i++)
         DWIN_Draw_String(false,font8x16,HMI_data.Text_Color,HMI_data.Background_Color,
-          277,(thumb?202:7)+i*(thumb?24:27),labels[i]);
+          thumb?277:298,(thumb?202:7)+i*(thumb?24:27),labels[i]);
     }
   #else
   DWIN_Draw_Rectangle(1, HMI_data.Background_Color, 0, STATUS_Y + 21, DWIN_WIDTH, DWIN_HEIGHT - 1);
@@ -1172,9 +1272,10 @@ void DWIN_Draw_Dashboard() {
   #endif
 
   #if HAS_ZOFFSET_ITEM
-    DWINUI::Draw_Icon(planner.leveling_active ? ICON_SetZOffset : ICON_Zoffset, 187, 416);
+    DWINUI::Draw_Icon(TERN(AQUILA_PROUI_LANDSCAPE, ICON_Zoffset, planner.leveling_active ? ICON_SetZOffset : ICON_Zoffset), 187, 416);
     DWINUI::Draw_Signed_Float(DWIN_FONT_STAT, HMI_data.Indicator_Color,  HMI_data.Background_Color, 2, 2, 204, 417, BABY_Z_VAR);
   #endif
+  TERN_(AQUILA_PROUI_LANDSCAPE, Draw_Landscape_Indicators(true);)
 }
 
 // Info Menu
@@ -1379,6 +1480,14 @@ void HMI_Init() {
     #ifndef BOOTSCREEN_TIMEOUT
       #define BOOTSCREEN_TIMEOUT 1100
     #endif
+    #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+      { aquila_land::Physical physical;
+        DWIN_Frame_Clear(aquila_stock::paper);
+        DWIN_ICON_Show(true,false,false,9,0,190,65); // native 100x66; centered and uncropped
+        DWINUI::Draw_CenteredString(false,font8x16,0,aquila_stock::paper,0,479,155,PSTR("Starting Aquila"));
+        DWIN_UpdateLCD(); safe_delay(BOOTSCREEN_TIMEOUT);
+      }
+    #else
     DWINUI::Draw_Box(1, Color_Black, { 5, 220, DWIN_WIDTH - 5, DWINUI::fontHeight() });
     DWINUI::Draw_CenteredString(3, Color_White, 220, F(MACHINE_NAME));
     for (uint16_t t = 15; t <= 257; t += 11) {
@@ -1391,6 +1500,7 @@ void HMI_Init() {
       DWIN_UpdateLCD();
       safe_delay((BOOTSCREEN_TIMEOUT) / 22);
     }
+    #endif
   #endif
 }
 
@@ -1484,18 +1594,18 @@ void EachMomentUpdate() {
         const uint8_t pp = ui.get_progress_percent();
         if (_percent_done != pp) {
           _percent_done = pp;
-          Draw_Print_ProgressBar();
+          Draw_Print_ProgressBar(false);
         }
       #endif
 
       // Elapsed print time
       #if ENABLED(SHOW_ELAPSED_TIME)
-        Draw_Print_ProgressElapsed();
+        Draw_Print_ProgressElapsed(false);
       #endif
 
       // Remaining time
       #if ENABLED(SHOW_REMAINING_TIME)
-        Draw_Print_ProgressRemain();
+        Draw_Print_ProgressRemain(false);
       #endif
 
       // Interaction time
@@ -2105,7 +2215,19 @@ void DWIN_Print_Aborted() {
 // Default Settings
 //=============================================================================
 
-#if (ALT_COLOR_MENU == 1) // 1 = Alternate Aquila
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  void DWIN_SetColorDefaults() {
+    using namespace aquila_stock;
+    HMI_data.Background_Color=HMI_data.PopupBg_Color=paper;
+    HMI_data.Text_Color=HMI_data.PopupTxt_Color=HMI_data.Coordinate_Color=ink;
+    HMI_data.Cursor_Color=HMI_data.Indicator_Color=HMI_data.Highlight_Color=red;
+    HMI_data.TitleBg_Color=HMI_data.StatusBg_Color=HMI_data.Bottom_Color=0x2104;
+    HMI_data.TitleTxt_Color=HMI_data.StatusTxt_Color=HMI_data.AlertTxt_Color=paper;
+    HMI_data.SplitLine_Color=HMI_data.Barfill_Color=line;
+    HMI_data.Selected_Color=0xe6f9; // light editing highlight, black text remains readable
+    HMI_data.AlertBg_Color=red; HMI_data.PercentTxt_Color=ink;
+  }
+#elif (ALT_COLOR_MENU == 1) // 1 = Alternate Aquila
   void DWIN_SetColorDefaults() {
     HMI_data.Background_Color = Def_Background_Color;
     HMI_data.Cursor_Color     = Def_Cursor_Color;
@@ -2265,6 +2387,30 @@ void DWIN_CopySettingsTo(char * const buff) {
 void DWIN_CopySettingsFrom(PGM_P const buff) {
   DEBUG_ECHOLNPGM("DWIN_CopySettingsFrom");
   memcpy(&HMI_data, buff, sizeof(HMI_data_t));
+  #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+    // Migrate only the original stock ProUI palette; never reset motion, mesh,
+    // probe or other EEPROM settings. Retain manually customized palettes.
+    if (HMI_data.Background_Color==Def_Background_Color
+      && HMI_data.Cursor_Color==Def_Text_Color
+      && HMI_data.TitleBg_Color==Def_TitleBg_Color
+      && HMI_data.TitleTxt_Color==Def_TitleTxt_Color
+      && HMI_data.Text_Color==Def_Text_Color
+      && HMI_data.Selected_Color==Def_Selected_Color
+      && HMI_data.SplitLine_Color==Def_SplitLine_Color
+      && HMI_data.Highlight_Color==Def_Highlight_Color
+      && HMI_data.StatusBg_Color==Def_StatusBg_Color
+      && HMI_data.StatusTxt_Color==Def_StatusTxt_Color
+      && HMI_data.PopupBg_Color==Def_PopupBg_Color
+      && HMI_data.PopupTxt_Color==Def_PopupTxt_Color
+      && HMI_data.AlertBg_Color==Def_AlertBg_Color
+      && HMI_data.AlertTxt_Color==Def_AlertTxt_Color
+      && HMI_data.PercentTxt_Color==Def_PercentTxt_Color
+      && HMI_data.Barfill_Color==Def_Barfill_Color
+      && HMI_data.Indicator_Color==Def_Text_Color
+      && HMI_data.Coordinate_Color==Def_Text_Color
+      && HMI_data.Bottom_Color==Def_TitleBg_Color)
+      DWIN_SetColorDefaults();
+  #endif
   #if PROUI_EX
     memcpy(&PRO_data, buff + sizeof(HMI_data_t), sizeof(PRO_data_t));
     ProEx.LoadSettings();
@@ -2292,6 +2438,12 @@ void DWIN_CopySettingsFrom(PGM_P const buff) {
 //=============================================================================
 
 void __Os Init(){
+  #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+    // No second, portrait-only box animation over the native logo.
+    aquila_land::Physical n;
+    DWINUI::Draw_CenteredString(false,font8x16,0,aquila_stock::paper,0,479,185,PSTR("MRiscoC ProUI " SHORT_BUILD_VERSION));
+    DWIN_UpdateLCD();
+  #else
   uint16_t uVar2;
   uint16_t uVar3;
   uint16_t uVar4;
@@ -2316,6 +2468,7 @@ void __Os Init(){
   DWINUI::Draw_CenteredString(2, 0xffe0, 305, F("ClassicRocker883"));
   DWIN_UpdateLCD();
   safe_delay(300);
+  #endif
 }
 
 void DWIN_InitScreen() {

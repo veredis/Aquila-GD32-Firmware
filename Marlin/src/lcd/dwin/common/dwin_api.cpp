@@ -25,6 +25,9 @@
 
 #include "dwin_api.h"
 #include "dwin_set.h"
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  #include "aquila_stock.h"
+#endif
 #include "dwin_font.h"
 
 #include "../../../inc/MarlinConfig.h"
@@ -386,8 +389,10 @@ void DWIN_JPG_ShowAndCache(const uint8_t id) {
 void DWIN_ICON_Show(bool IBD, bool BIR, bool BFI, uint8_t libID, uint8_t picID, uint16_t x, uint16_t y) {
 #if ENABLED(AQUILA_PROUI_LANDSCAPE)
   auto p=wirePoint(x,y);
-  if (!aquila_land::fitIcon(p,aquila_land::iconSize(picID),aquila_land::raw)) return;
-  x=p.x; y=p.y;
+  const auto e=aquila_stock::size(libID,picID);
+  // Never send an unverified or oversize ROM ID, or silently slide it over its neighbour.
+  if (!e.w || p.region==aquila_land::Invalid || p.x+e.w>aquila_land::W || p.y+e.h>aquila_land::H) return;
+  x=p.x; y=p.y; IBD=true; BIR=false; BFI=false; // exactly Voxelab's 0x80|bank
 #endif
 
 #if DISABLED(AQUILA_PROUI_LANDSCAPE)

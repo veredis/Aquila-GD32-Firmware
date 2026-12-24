@@ -24,6 +24,9 @@
 #if ENABLED(DWIN_LCD_PROUI)
 
 #include "dwin.h"
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  #include "../common/aquila_stock.h"
+#endif
 
 xy_int_t DWINUI::cursor = { 0 };
 uint16_t DWINUI::textcolor = Def_Text_Color;       // Text color
@@ -212,9 +215,56 @@ void DWINUI::Draw_Float(uint8_t bShow, bool signedMode, fontid_t fid, uint16_t c
 //  picID: Icon ID
 //  x/y: Upper-left point
 void DWINUI::ICON_Show(bool BG, uint8_t icon, uint16_t x, uint16_t y) {
-  const uint8_t libID = ICON;
-  const uint8_t picID = icon;
-  DWIN_ICON_Show(BG, false, !BG, libID, picID, x, y);
+  #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+    (void)BG;
+    using namespace aquila_land;
+    const auto p = raw ? Point{x,y,Main} : map(x,y,thumbnail);
+    if (p.region==Invalid || (fatal && y>=Split && !raw)) return;
+    const bool dash = !raw && p.region>=Nozzle && p.region<=Z;
+    Physical physical;
+    // The 24px stock telemetry glyphs have a dedicated column; don't cover a digit.
+    if (dash) {
+      const uint8_t stock = p.region==Nozzle?9:p.region==Bed?10:p.region==Feed?11:p.region==Offset?12:0;
+      if (stock) DWIN_ICON_Show(true,false,false,9,stock,351,p.y);
+      return; // other dashboard rows are already labeled in full
+    }
+    x=p.x; y=p.y;
+    if (x==ICOX) {
+      const uint8_t smallid = icon==ICON_HotendTemp || icon==ICON_SetEndTemp ? 9
+                            : icon==ICON_BedTemp || icon==ICON_SetBedTemp ? 10
+                            : icon==ICON_Speed || icon==ICON_Setspeed ? 11
+                            : icon==ICON_Zoffset || icon==ICON_SetZOffset ? 12 : 0;
+      if (smallid) { DWIN_ICON_Show(true,false,false,9,smallid,x,y); return; }
+    }
+    if (icon==ICON_Back || (icon==ICON_More && x>100)) {
+      DWIN_ICON_Show(true,false,false,9,icon==ICON_Back?25:26,x+2,y+2);
+      return;
+    }
+    if (x+16>aquila_land::W || y+16>aquila_land::Footer) return;
+    const uint16_t c=HMI_data.Text_Color;
+    // There is no stock per-menu-item library. A page, folder and alignment grid
+    // are drawn inside a 14x14 cell, without interpreting the old portrait ID as ROM.
+    if (icon==ICON_File || icon==ICON_Binary) {
+      DWIN_Draw_Rectangle(0,c,x+2,y+1,x+12,y+14);
+      DWIN_Draw_Line(c,x+5,y+6,x+9,y+6);
+      DWIN_Draw_Line(c,x+5,y+9,x+10,y+9);
+    } else if (icon==ICON_More) {
+      DWIN_Draw_Rectangle(0,c,x,y+4,x+14,y+13);
+      DWIN_Draw_Line(c,x+1,y+2,x+6,y+2);
+    } else if (icon==ICON_Level || icon==ICON_Tram || icon==ICON_Probe) {
+      DWIN_Draw_Rectangle(0,c,x+1,y+1,x+13,y+13);
+      DWIN_Draw_Line(c,x+7,y+1,x+7,y+13);
+      DWIN_Draw_Line(c,x+1,y+7,x+13,y+7);
+    } else if (icon==ICON_PrintTime || icon==ICON_RemainTime) {
+      DWIN_Draw_Rectangle(0,c,x+2,y+2,x+13,y+13);
+      DWIN_Draw_Line(c,x+7,y+4,x+7,y+8);
+      DWIN_Draw_Line(c,x+7,y+8,x+11,y+8);
+    } else { // neutral item marker, alongside the real localized item name
+      DWIN_Draw_Rectangle(0,c,x+4,y+4,x+10,y+10);
+    }
+  #else
+    DWIN_ICON_Show(BG, false, !BG, ICON, icon, x, y);
+  #endif
 }
 
 // ------------------------- Buttons ------------------------------//
@@ -298,6 +348,12 @@ void DWINUI::Draw_Checkbox(uint16_t color, uint16_t bcolor, uint16_t x, uint16_t
 void DWINUI::ClearMainArea() {
 #if ENABLED(AQUILA_PROUI_LANDSCAPE)
   if(aquila_land::thumbnail) { aquila_land::thumbnail=false; DWIN_Draw_Dashboard(); }
+  // Wipe the extra tile gutter, including stale thumbnail pixels at x276..293.
+  if (!aquila_land::fatal) { // preserve the blacked-out right side on a fatal stop
+    aquila_land::Physical n;
+    DWIN_Draw_Rectangle(1,HMI_data.TitleBg_Color,272,0,293,20);
+    DWIN_Draw_Rectangle(1,HMI_data.Background_Color,272,21,293,250);
+  }
 #endif
 
   DWIN_Draw_Rectangle(1, HMI_data.Background_Color, 0, TITLE_HEIGHT, DWIN_WIDTH - 1, STATUS_Y - 1);

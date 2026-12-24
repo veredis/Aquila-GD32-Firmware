@@ -324,26 +324,34 @@ void MenuClass::onScroll(bool dir) {
   if (dir) sel++; else sel--;
   LIMIT(sel, 0, MenuItemCount - 1);
   if (sel != selected) {
+    Erase_Menu_Cursor(line());
     #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+      static_assert(MLINE==53 && TITLE_HEIGHT==30 && TROWS==6, "Update native scroll viewport for a new menu geometry");
       if (sel >= topline + TROWS || sel < topline) {
-        topline = sel < topline ? sel : sel - TROWS + 1;
-        selected = sel;
-        draw();
-        return;
+        const bool up = sel >= topline + TROWS;
+        {
+          aquila_land::Physical native;
+          constexpr uint16_t top=aquila_land::small(TITLE_HEIGHT), stride=aquila_land::small(TITLE_HEIGHT+MLINE)-top;
+          // Each row owns its bottom separator. Leave title, footer and dashboard in place.
+          DWIN_Frame_AreaMove(1, up ? DWIN_SCROLL_UP : DWIN_SCROLL_DOWN, stride, HMI_data.Background_Color,
+                              0, top+1, aquila_land::MainW-1, top + stride*TROWS);
+        }
+        topline += up ? 1 : -1;
+        MenuItems[sel]->draw(up ? TROWS-1 : 0);
+      }
+    #else
+      DWIN_UpdateLCD();
+      if ((sel - topline) == TROWS) {
+        DWIN_Frame_AreaMove(1, DWIN_SCROLL_UP, MLINE, HMI_data.Background_Color, 0, TITLE_HEIGHT + 1, DWIN_WIDTH, STATUS_Y - 1);
+        topline++;
+        MenuItems[sel]->draw(TROWS - 1);
+      }
+      if ((sel < topline)) {
+        DWIN_Frame_AreaMove(1, DWIN_SCROLL_DOWN, MLINE, HMI_data.Background_Color, 0, TITLE_HEIGHT + 1, DWIN_WIDTH, STATUS_Y - 1);
+        topline--;
+        MenuItems[sel]->draw(0);
       }
     #endif
-    Erase_Menu_Cursor(line());
-    DWIN_UpdateLCD();
-    if ((sel - topline) == TROWS) {
-      DWIN_Frame_AreaMove(1, DWIN_SCROLL_UP, MLINE, HMI_data.Background_Color, 0, TITLE_HEIGHT + 1, DWIN_WIDTH, STATUS_Y - 1);
-      topline++;
-      MenuItems[sel]->draw(TROWS - 1);
-    }
-    if ((sel < topline)) {
-      DWIN_Frame_AreaMove(1, DWIN_SCROLL_DOWN, MLINE, HMI_data.Background_Color, 0, TITLE_HEIGHT + 1, DWIN_WIDTH, STATUS_Y - 1);
-      topline--;
-      MenuItems[sel]->draw(0);
-    }
     selected = sel;
     Draw_Menu_Cursor(line());
     DWIN_UpdateLCD();

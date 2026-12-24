@@ -54,7 +54,19 @@ void DWIN_Draw_Popup(const uint8_t icon, T amsg1=nullptr, U amsg2=nullptr, uint8
   DWINUI::ClearMainArea();
   Draw_Popup_Bkgd();
   #if ENABLED(AQUILA_PROUI_LANDSCAPE)
-    if (icon) DWINUI::Draw_Icon(icon, pos.x, 66); // actual 100px asset ends by physical y=146
+    if (icon) {
+      aquila_land::Physical n;
+      if (icon>=ICON_Setup_0 && icon<=ICON_Stop_1) {
+        const uint8_t id=icon>=ICON_Stop_0?13:icon>=ICON_Continue_0?15:icon>=ICON_Pause_0?17:19;
+        DWIN_ICON_Show(true,false,false,9,id,101,63);
+      } else {
+        // Stock error resources contain entire, often unrelated messages.
+        // Draw a bounded warning sign; never substitute a misleading ROM page.
+        const uint16_t c=HMI_data.PopupTxt_Color;
+        DWIN_Draw_Line(c,136,68,106,122); DWIN_Draw_Line(c,106,122,166,122); DWIN_Draw_Line(c,166,122,136,68);
+        DWIN_Draw_Rectangle(1,c,135,88,137,106); DWIN_Draw_Rectangle(1,c,135,111,137,114);
+      }
+    }
   #else
     if (icon) DWINUI::Draw_Icon(icon, pos.x, pos.y);
   #endif
