@@ -225,7 +225,13 @@ void DWINUI::ICON_Show(bool BG, uint8_t icon, uint16_t x, uint16_t y) {
     // The 24px stock telemetry glyphs have a dedicated column; don't cover a digit.
     if (dash) {
       const uint8_t stock = p.region==Nozzle?9:p.region==Bed?10:p.region==Feed?11:p.region==Offset?12:0;
-      if (stock) DWIN_ICON_Show(true,false,false,9,stock,351,p.y);
+      if (stock) {
+        #if AQUILA_PURPLE_PANEL_ICONS
+          DWIN_ICON_Show(true,false,false,9,stock,351,p.y);
+        #else
+          aquila_purple::glyph(stock,353,p.y+2,HMI_data.Indicator_Color);
+        #endif
+      }
       return; // other dashboard rows are already labeled in full
     }
     x=p.x; y=p.y;
@@ -234,10 +240,21 @@ void DWINUI::ICON_Show(bool BG, uint8_t icon, uint16_t x, uint16_t y) {
                             : icon==ICON_BedTemp || icon==ICON_SetBedTemp ? 10
                             : icon==ICON_Speed || icon==ICON_Setspeed ? 11
                             : icon==ICON_Zoffset || icon==ICON_SetZOffset ? 12 : 0;
-      if (smallid) { DWIN_ICON_Show(true,false,false,9,smallid,x,y); return; }
+      if (smallid) {
+        #if AQUILA_PURPLE_PANEL_ICONS
+          DWIN_ICON_Show(true,false,false,9,smallid,x,y);
+        #else
+          aquila_purple::glyph(smallid,x+2,y+2,HMI_data.Text_Color);
+        #endif
+        return;
+      }
     }
     if (icon==ICON_Back || (icon==ICON_More && x>100)) {
-      DWIN_ICON_Show(true,false,false,9,icon==ICON_Back?25:26,x+2,y+2);
+      #if AQUILA_PURPLE_PANEL_ICONS
+        DWIN_ICON_Show(true,false,false,9,icon==ICON_Back?25:26,x+2,y+2);
+      #else
+        aquila_purple::glyph(icon==ICON_Back?25:26,x+2,y+2,HMI_data.Text_Color);
+      #endif
       return;
     }
     if (x+16>aquila_land::W || y+16>aquila_land::Footer) return;
@@ -347,6 +364,7 @@ void DWINUI::Draw_Checkbox(uint16_t color, uint16_t bcolor, uint16_t x, uint16_t
 // Clear Menu by filling the menu area with background color
 void DWINUI::ClearMainArea() {
 #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  aquila_purple::clearTiles();
   if(aquila_land::thumbnail) { aquila_land::thumbnail=false; DWIN_Draw_Dashboard(); }
   // Wipe the extra tile gutter, including stale thumbnail pixels at x276..293.
   if (!aquila_land::fatal) { // preserve the blacked-out right side on a fatal stop

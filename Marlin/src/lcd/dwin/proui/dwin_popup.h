@@ -21,6 +21,9 @@
 #pragma once
 
 #include "dwin.h"
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  #include "../common/aquila_stock.h"
+#endif
 
 typedef void (*popupDrawFunc_t)();
 typedef void (*popupClickFunc_t)();
@@ -58,11 +61,13 @@ void DWIN_Draw_Popup(const uint8_t icon, T amsg1=nullptr, U amsg2=nullptr, uint8
       aquila_land::Physical n;
       if (icon>=ICON_Setup_0 && icon<=ICON_Stop_1) {
         const uint8_t id=icon>=ICON_Stop_0?13:icon>=ICON_Continue_0?15:icon>=ICON_Pause_0?17:19;
-        DWIN_ICON_Show(true,false,false,9,id,101,63);
+        // Modal panels are raised plum, unlike the picture bank's canvas-colored margins.
+        // Keep foreground vectors here even with the optional matching picture pack.
+        aquila_purple::glyph(id,120,82,id==13 ? aquila_purple::fatal_mark : aquila_purple::lilac);
       } else {
         // Stock error resources contain entire, often unrelated messages.
         // Draw a bounded warning sign; never substitute a misleading ROM page.
-        const uint16_t c=HMI_data.PopupTxt_Color;
+        const uint16_t c=aquila_land::fatal ? aquila_purple::fatal_mark : aquila_purple::amber;
         DWIN_Draw_Line(c,136,68,106,122); DWIN_Draw_Line(c,106,122,166,122); DWIN_Draw_Line(c,166,122,136,68);
         DWIN_Draw_Rectangle(1,c,135,88,137,106); DWIN_Draw_Rectangle(1,c,135,111,137,114);
       }

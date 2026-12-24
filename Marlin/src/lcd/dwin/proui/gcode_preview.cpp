@@ -32,6 +32,9 @@
 #if ALL(DWIN_LCD_PROUI, HAS_GCODE_PREVIEW)
 
 #include "gcode_preview.h"
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  #include "../common/aquila_stock.h"
+#endif
 
 #include "../../marlinui.h"
 #include "../../../sd/cardreader.h"
@@ -176,6 +179,7 @@ bool Preview::hasPreview() {
 }
 
 void Preview::drawFromSD() {
+  TERN_(AQUILA_PROUI_LANDSCAPE, aquila_purple::clearTiles();)
   hasPreview();
 
   TString buf;

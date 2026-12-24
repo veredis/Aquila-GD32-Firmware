@@ -132,6 +132,7 @@ void DWIN_UpdateLCD() {
 // Clear screen
 //  color: Clear screen color
 void DWIN_Frame_Clear(const uint16_t color) {
+  TERN_(AQUILA_PROUI_LANDSCAPE, aquila_purple::clearTiles();)
   size_t i = 0;
   DWIN_Byte(i, 0x01);
   DWIN_Word(i, color);

@@ -75,22 +75,26 @@ void MeshViewerClass::DrawMeshPoint(const uint8_t x, const uint8_t y, const floa
   TERN_(TJC_DISPLAY, delay(100));
 
   const int16_t fy = yp - fs;
+  // Mesh values may straddle a very small circle and its dark surround.
+  // Use the label's own background on landscape, not one foreground guessed
+  // from the circle centre. Preserve the original value precision and positions.
+  constexpr bool backing=ENABLED(AQUILA_PROUI_LANDSCAPE);
   if (sizex < TERN(TJC_DISPLAY, 8, 9)) {
-    if (v == 0) DWINUI::Draw_Float(Title.meshfont, 1, 2, xp - 2 * fs, fy, 0);
-    else DWINUI::Draw_Signed_Float(Title.meshfont, 1, 2, xp - 3 * fs, fy, z);
+    if (v == 0) DWINUI::Draw_Float(backing,0,Title.meshfont,DWINUI::textcolor,DWINUI::backcolor, 1, 2, xp - 2 * fs, fy, 0);
+    else DWINUI::Draw_Float(backing,1,Title.meshfont,DWINUI::textcolor,DWINUI::backcolor, 1, 2, xp - 3 * fs, fy, z);
   }
   else {
     char msg[9]; msg[0] = '\0';
     switch (v) {
       case -999 ... -100: // -9.99 .. -1.00 || 1.00 .. 9.99
-      case  100 ...  999: DWINUI::Draw_Signed_Float(Title.meshfont, 1, 1, xp - 3 * fs, fy, z); break;
+      case  100 ...  999: DWINUI::Draw_Float(backing,1,Title.meshfont,DWINUI::textcolor,DWINUI::backcolor, 1, 1, xp - 3 * fs, fy, z); break;
       case  -99 ...   -1: sprintf_P(msg, PSTR("-.%2i"), -v); break; // -0.99 .. -0.01 mm
       case    1 ...   99: sprintf_P(msg, PSTR( ".%2i"),  v); break; //  0.01 ..  0.99 mm
       default:
-        DWIN_Draw_String(false, Title.meshfont, DWINUI::textcolor, DWINUI::backcolor, xp - 4, fy, "0");
+        DWIN_Draw_String(backing, Title.meshfont, DWINUI::textcolor, DWINUI::backcolor, xp - 4, fy, "0");
         return;
     }
-    DWIN_Draw_String(false, Title.meshfont, DWINUI::textcolor, DWINUI::backcolor, xp - 2 * fs, fy, msg);
+    DWIN_Draw_String(backing, Title.meshfont, DWINUI::textcolor, DWINUI::backcolor, xp - 2 * fs, fy, msg);
   }
   SERIAL_FLUSH();
 }

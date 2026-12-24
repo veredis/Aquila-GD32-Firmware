@@ -26,6 +26,7 @@
 #include "dwin_popup.h"
 #if ENABLED(AQUILA_PROUI_LANDSCAPE)
   #include "../common/aquila_stock.h"
+  #include "../common/aquila_purple_art.h"
 #endif
 #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
   #include "../../../feature/bedlevel/aquila_geometry.h"
@@ -337,39 +338,49 @@ TERN_(HAS_PROUI_MESH_EDIT, MenuItemClass *EditZValueItem   = nullptr;)
 //
 // Main Buttons
 //
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+namespace aquila_purple {
+  // The content remains in panel RAM during selection changes. Invalidate on
+  // every real main-pane clear, including navigation, popups and full redraw.
+  static uint8_t tiles[7]{};
+  void clearTiles(){ memset(tiles,0,sizeof(tiles)); }
+}
+#endif
 void ICON_Button(const bool selected, const int iconid, const frame_rect_t &ico, FSTR_P caption) {
   #if ENABLED(AQUILA_PROUI_LANDSCAPE)
-    // Stock tiles are 140x90 and print actions 70x70. Both are opaque ROM
-    // sprites, so draw the selected variant directly (no erase/redraw flash).
+    using namespace aquila_purple;
     aquila_land::Physical physical;
-    if (iconid>=ICON_Setup_0 && iconid<=ICON_Stop_1) {
-      const uint8_t id=iconid==ICON_Setup_0?19:iconid==ICON_Pause_0?17:iconid==ICON_Continue_0?15:13;
-      const uint16_t x=ico.x+5, y=154;
-      DWIN_ICON_Show(true,false,false,9,id+selected,x,y);
-      // Clear just the caption band when swapping Pause / Resume.
-      DWIN_Draw_Rectangle(1,HMI_data.Background_Color,ico.x,y+71,ico.x+79,y+90);
-      DWINUI::Draw_CenteredString(false,font8x16,HMI_data.Text_Color,HMI_data.Background_Color,
-        ico.x,ico.x+79,y+73,FTOP(caption));
-      return;
-    }
+    const bool action=iconid>=ICON_Setup_0 && iconid<=ICON_Stop_1;
     const bool right=ico.x>=100, lower=ico.y>=200;
-    const uint16_t x=right?149:3, y=lower?145:39;
-    if (iconid==ICON_Print_0 || iconid==ICON_Control_0) {
-      DWIN_ICON_Show(true,false,false,3,(iconid==ICON_Print_0?3:7)+selected,x,y);
-    } else if (iconid==ICON_Prepare_0) {
-      // 3:11 literally reads "Setting"; the stock blank gear (9:5/6) permits the true label.
-      DWIN_ICON_Show(true,false,false,9,5+selected,x,y);
-      DWINUI::Draw_CenteredString(false,font8x16,0xffff,0,x,x+139,y+62,FTOP(caption));
-    } else {
-      // No stock Level tile. Use the measured 140x90 cell and simple bed mesh glyph.
-      const uint16_t fill=selected?aquila_stock::red:0x2104;
-      DWIN_Draw_Rectangle(1,fill,x+1,y+1,x+138,y+88);
-      for(uint8_t i=0;i<3;i++) {
-        DWIN_Draw_Line(0xffff,x+56+i*13,y+14,x+56+i*13,y+40);
-        DWIN_Draw_Line(0xffff,x+56,y+14+i*13,x+82,y+14+i*13);
+    const uint8_t id=action ? (iconid==ICON_Setup_0?19:iconid==ICON_Pause_0?17:iconid==ICON_Continue_0?15:13)
+      : iconid==ICON_Print_0?1:iconid==ICON_Prepare_0?2:iconid==ICON_Control_0?3:4;
+    const uint16_t x=action?ico.x:(right?149:3), y=action?154:(lower?145:39);
+    const uint8_t w=action?80:140, h=90;
+    #if AQUILA_PURPLE_PANEL_ICONS
+      if (action) {
+        DWIN_ICON_Show(true,false,false,9,id+selected,x+5,y);
+        DWIN_Draw_Rectangle(1,HMI_data.Background_Color,x,y+71,x+w-1,y+89);
+        DWINUI::Draw_CenteredString(false,font8x16,HMI_data.Text_Color,HMI_data.Background_Color,x,x+w-1,y+73,FTOP(caption));
+      } else {
+        const uint8_t rom=id==1?3:id==2?11:id==3?7:15;
+        DWIN_ICON_Show(true,false,false,3,rom+selected,x,y);
       }
-      DWINUI::Draw_CenteredString(false,font8x16,0xffff,fill,x,x+139,y+62,FTOP(caption));
-    }
+    #else
+      const uint8_t slot=action?4+ico.x/88:id-1;
+      const uint8_t prev=tiles[slot], next=id|(selected?0x80:0);
+      if(prev==next) return;
+      if((prev&0x7f)!=id) {
+        DWIN_Draw_Rectangle(1,raised,x+1,y+1,x+w-2,y+h-2);
+        const uint16_t cy=y+(action?15:13);
+        glyph(id,x+(w-(action?32:36))/2,cy,id==13?fatal_mark:lilac);
+        DWINUI::Draw_CenteredString(false,font8x16,ink,raised,x,x+w-1,y+62,FTOP(caption));
+      }
+      // Both a border and a 3px bar indicate selection; not color alone.
+      const uint16_t border=selected?accent:edge;
+      DWIN_Draw_Rectangle(0,border,x,y,x+w-1,y+h-1);
+      DWIN_Draw_Rectangle(1,selected?lilac:raised,x+4,y+9,x+6,y+h-10);
+      tiles[slot]=next;
+    #endif
   #else
   DWINUI::Draw_IconWB(iconid + selected, ico.x, ico.y);
   if (selected) {
@@ -902,7 +913,7 @@ void _draw_xyz_position(const bool force) {
       const uint16_t y=(thumb?202:7)+row*(thumb?24:27)+2;
       const uint16_t bg=HMI_data.Background_Color;
       aquila_land::Physical native;
-      DWIN_Draw_Rectangle(1,on ? (bg==0xF800 ? 0xFFFF : 0xF800) : bg,348,y,349,y+15);
+      DWIN_Draw_Rectangle(1,on ? (bg==aquila_purple::amber ? 0 : aquila_purple::amber) : bg,348,y,349,y+15);
     };
     #if HAS_HOTEND
       mark(0,thermalManager.degHotendNear(EXT,thermalManager.degTargetHotend(EXT)) || thermalManager.isHeatingHotend(EXT));
@@ -1482,9 +1493,13 @@ void HMI_Init() {
     #endif
     #if ENABLED(AQUILA_PROUI_LANDSCAPE)
       { aquila_land::Physical physical;
-        DWIN_Frame_Clear(aquila_stock::paper);
-        DWIN_ICON_Show(true,false,false,9,0,190,65); // native 100x66; centered and uncropped
-        DWINUI::Draw_CenteredString(false,font8x16,0,aquila_stock::paper,0,479,155,PSTR("Starting Aquila"));
+        DWIN_Frame_Clear(aquila_purple::canvas);
+        #if AQUILA_PURPLE_PANEL_ICONS
+          DWIN_ICON_Show(true,false,false,9,0,190,65);
+        #else
+          aquila_purple::glyph(0,190,65,aquila_purple::lilac);
+        #endif
+        DWINUI::Draw_CenteredString(false,font8x16,aquila_purple::ink,aquila_purple::canvas,0,479,155,PSTR("Starting Aquila"));
         DWIN_UpdateLCD(); safe_delay(BOOTSCREEN_TIMEOUT);
       }
     #else
@@ -2217,15 +2232,15 @@ void DWIN_Print_Aborted() {
 
 #if ENABLED(AQUILA_PROUI_LANDSCAPE)
   void DWIN_SetColorDefaults() {
-    using namespace aquila_stock;
-    HMI_data.Background_Color=HMI_data.PopupBg_Color=paper;
+    using namespace aquila_purple;
+    HMI_data.Background_Color=canvas; HMI_data.PopupBg_Color=raised;
     HMI_data.Text_Color=HMI_data.PopupTxt_Color=HMI_data.Coordinate_Color=ink;
-    HMI_data.Cursor_Color=HMI_data.Indicator_Color=HMI_data.Highlight_Color=red;
-    HMI_data.TitleBg_Color=HMI_data.StatusBg_Color=HMI_data.Bottom_Color=0x2104;
-    HMI_data.TitleTxt_Color=HMI_data.StatusTxt_Color=HMI_data.AlertTxt_Color=paper;
-    HMI_data.SplitLine_Color=HMI_data.Barfill_Color=line;
-    HMI_data.Selected_Color=0xe6f9; // light editing highlight, black text remains readable
-    HMI_data.AlertBg_Color=red; HMI_data.PercentTxt_Color=ink;
+    HMI_data.Cursor_Color=HMI_data.Highlight_Color=accent;
+    HMI_data.Indicator_Color=lilac;
+    HMI_data.TitleBg_Color=HMI_data.StatusBg_Color=HMI_data.Bottom_Color=title;
+    HMI_data.TitleTxt_Color=HMI_data.StatusTxt_Color=HMI_data.AlertTxt_Color=ink;
+    HMI_data.SplitLine_Color=edge; HMI_data.Barfill_Color=edit;
+    HMI_data.Selected_Color=edit; HMI_data.AlertBg_Color=alarm; HMI_data.PercentTxt_Color=ink;
   }
 #elif (ALT_COLOR_MENU == 1) // 1 = Alternate Aquila
   void DWIN_SetColorDefaults() {
@@ -2390,7 +2405,7 @@ void DWIN_CopySettingsFrom(PGM_P const buff) {
   #if ENABLED(AQUILA_PROUI_LANDSCAPE)
     // Migrate only the original stock ProUI palette; never reset motion, mesh,
     // probe or other EEPROM settings. Retain manually customized palettes.
-    if (HMI_data.Background_Color==Def_Background_Color
+    const bool factory_proui=HMI_data.Background_Color==Def_Background_Color
       && HMI_data.Cursor_Color==Def_Text_Color
       && HMI_data.TitleBg_Color==Def_TitleBg_Color
       && HMI_data.TitleTxt_Color==Def_TitleTxt_Color
@@ -2408,8 +2423,15 @@ void DWIN_CopySettingsFrom(PGM_P const buff) {
       && HMI_data.Barfill_Color==Def_Barfill_Color
       && HMI_data.Indicator_Color==Def_Text_Color
       && HMI_data.Coordinate_Color==Def_Text_Color
-      && HMI_data.Bottom_Color==Def_TitleBg_Color)
-      DWIN_SetColorDefaults();
+      && HMI_data.Bottom_Color==Def_TitleBg_Color;
+    const bool factory_white=HMI_data.Background_Color==0xffff && HMI_data.PopupBg_Color==0xffff
+      && HMI_data.Text_Color==0 && HMI_data.PopupTxt_Color==0 && HMI_data.Coordinate_Color==0
+      && HMI_data.Cursor_Color==0xc084 && HMI_data.Indicator_Color==0xc084 && HMI_data.Highlight_Color==0xc084
+      && HMI_data.TitleBg_Color==0x2104 && HMI_data.StatusBg_Color==0x2104 && HMI_data.Bottom_Color==0x2104
+      && HMI_data.TitleTxt_Color==0xffff && HMI_data.StatusTxt_Color==0xffff && HMI_data.AlertTxt_Color==0xffff
+      && HMI_data.SplitLine_Color==0xc618 && HMI_data.Barfill_Color==0xc618 && HMI_data.Selected_Color==0xe6f9
+      && HMI_data.AlertBg_Color==0xc084 && HMI_data.PercentTxt_Color==0;
+    if (factory_proui || factory_white) DWIN_SetColorDefaults();
   #endif
   #if PROUI_EX
     memcpy(&PRO_data, buff + sizeof(HMI_data_t), sizeof(PRO_data_t));
@@ -2441,7 +2463,7 @@ void __Os Init(){
   #if ENABLED(AQUILA_PROUI_LANDSCAPE)
     // No second, portrait-only box animation over the native logo.
     aquila_land::Physical n;
-    DWINUI::Draw_CenteredString(false,font8x16,0,aquila_stock::paper,0,479,185,PSTR("MRiscoC ProUI " SHORT_BUILD_VERSION));
+    DWINUI::Draw_CenteredString(false,font8x16,aquila_purple::ink,aquila_purple::canvas,0,479,185,PSTR("MRiscoC ProUI " SHORT_BUILD_VERSION));
     DWIN_UpdateLCD();
   #else
   uint16_t uVar2;
