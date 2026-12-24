@@ -34,7 +34,7 @@
  * Verbose version identifier which should contain a reference to the location
  * from where the binary was downloaded or the source code was compiled.
  */
-#define DETAILED_BUILD_VERSION SHORT_BUILD_VERSION "Aquila-UBL"
+#define DETAILED_BUILD_VERSION SHORT_BUILD_VERSION "Aquila-BLT"
 
 /**
  * The STRING_DISTRIBUTION_DATE represents when the binary file was built,
@@ -61,7 +61,7 @@
 /**
  * The SOURCE_CODE_URL is the location where users will find the Marlin Source
  * Code which is installed on the device. In most cases —unless the manufacturer
- * has a distinct GitHub fork— the Source Code URL should just be the main
+ * has a distinct Github fork— the Source Code URL should just be the main
  * Marlin repository.
  */
 #define SOURCE_CODE_URL "github.com/classicrocker883/MRiscoCProUI"
