@@ -134,6 +134,7 @@ void GcodeSuite::M115() {
 
     // BINARY_FILE_TRANSFER (M28 B1)
     cap_line(F("BINARY_FILE_TRANSFER"), ENABLED(BINARY_FILE_TRANSFER));
+    TERN_(BINARY_FILE_TRANSFER, cap_line(F("AQUILA_BFT_SAFE_CLOSE")));
     /// TODO: Use SERIAL_IMPL.has_feature(port, SerialFeature::BinaryFileTransfer) once implemented
 
     // EEPROM (M500, M501)

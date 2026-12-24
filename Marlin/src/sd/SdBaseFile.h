@@ -200,6 +200,10 @@ class SdBaseFile {
   void setpos(filepos_t * const pos);
 
   bool close();
+  #if ENABLED(BINARY_FILE_TRANSFER)
+    // Card already physically removed: no writes to a stale volume reference.
+    void abandonRemovedMedia() { type_ = FAT_FILE_TYPE_CLOSED; }
+  #endif
   bool contiguousRange(uint32_t * const bgnBlock, uint32_t * const endBlock);
   bool createContiguous(SdBaseFile * const dirFile, const char * const path, const uint32_t size);
   /**

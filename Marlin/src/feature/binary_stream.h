@@ -44,7 +44,7 @@ private:
   struct Packet {
     struct [[gnu::packed]] Open {
       static bool validate(char *buffer, size_t length) {
-        return (length > sizeof(Open) && buffer[length - 1] == '\0');
+        return (length > sizeof(Open) + 1 && !memchr(buffer + 2, 0, length - 3) && buffer[length - 1] == '\0');
       }
       static Open& decode(char *buffer) {
         data = &buffer[2];
@@ -60,11 +60,7 @@ private:
   };
 
   static bool file_open(char *filename) {
-    if (!dummy_transfer) {
-      card.mount();
-      card.openFileWrite(filename);
-      if (!card.isFileOpen()) return false;
-    }
+    if (!card.bftIdle() || (!dummy_transfer && !card.bftOpen(filename))) return false;
     transfer_active = true;
     data_waiting = 0;
     TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_reset(&hsd));
@@ -85,7 +81,7 @@ private:
             data_waiting += processed_count;
             if (data_waiting == sizeof(decode_buffer)) {
               if (!dummy_transfer)
-                if (card.write(decode_buffer, data_waiting) < 0) {
+                if (card.bftWrite(decode_buffer, data_waiting) != int16_t(data_waiting)) {
                   return false;
                 }
               data_waiting = 0;
@@ -95,37 +91,35 @@ private:
         return true;
       }
     #endif
-    return (dummy_transfer || card.write(buffer, length) >= 0);
+    return (dummy_transfer || card.bftWrite(buffer, length) == int16_t(length));
   }
 
   static bool file_close() {
+    bool ok = true;
+    #if ENABLED(BINARY_STREAM_COMPRESSION)
+      if (data_waiting && !dummy_transfer)
+        ok = card.bftWrite(decode_buffer, data_waiting) == int16_t(data_waiting);
+      heatshrink_decoder_finish(&hsd);
+    #endif
     if (!dummy_transfer) {
-      #if ENABLED(BINARY_STREAM_COMPRESSION)
-        // flush any buffered data
-        if (data_waiting) {
-          if (card.write(decode_buffer, data_waiting) < 0) return false;
-          data_waiting = 0;
-        }
-      #endif
-      card.closefile();
-      card.release();
+      const bool finished = card.bftEnd(ok);
+      ok = ok && finished;
     }
+    transfer_active = false;
+    data_waiting = 0;
+    return ok;
+  }
+
+public:
+  static bool transfer_abort() {
+    if (!transfer_active) return true; // no File is ours
+    const bool ok = dummy_transfer || card.bftEnd(false);
     TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_finish(&hsd));
     transfer_active = false;
-    return true;
+    data_waiting = 0;
+    return ok;
   }
-
-  static void transfer_abort() {
-    if (!dummy_transfer) {
-      card.closefile();
-      card.removeFile(card.filename);
-      card.release();
-      TERN_(BINARY_STREAM_COMPRESSION, heatshrink_decoder_finish(&hsd));
-    }
-    transfer_active = false;
-    return;
-  }
-
+private:
   enum class FileTransfer : uint8_t { QUERY, OPEN, CLOSE, WRITE, ABORT };
 
   static size_t data_waiting, transfer_timeout, idle_timeout;
@@ -181,12 +175,14 @@ public:
       case FileTransfer::WRITE:
         if (!transfer_active)
           SERIAL_ECHOLNPGM("PFT:invalid");
-        else if (!file_write(buffer, length))
+        else if (!file_write(buffer, length)) {
+          transfer_abort();
           SERIAL_ECHOLNPGM("PFT:ioerror");
+        }
         break;
       case FileTransfer::ABORT:
-        transfer_abort();
-        SERIAL_ECHOLNPGM("PFT:success");
+        if (transfer_abort()) SERIAL_ECHOLNPGM("PFT:success");
+        else SERIAL_ECHOLNPGM("PFT:ioerror");
         break;
       default:
         SERIAL_ECHOLNPGM("PTF:invalid");
@@ -427,6 +423,7 @@ public:
       case Protocol::CONTROL:
         switch (static_cast<ProtocolControl>(packet.header.type())) {
           case ProtocolControl::CLOSE: // revert back to ASCII mode
+            SDFileTransferProtocol::transfer_abort();
             card.flag.binary_mode = false;
             break;
           default:

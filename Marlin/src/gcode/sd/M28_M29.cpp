@@ -46,18 +46,22 @@ void GcodeSuite::M28() {
 
     bool binary_mode = false;
     char *p = parser.string_arg;
-    if (p[0] == 'B' && NUMERIC(p[1])) {
+    if (p && p[0] == 'B' && NUMERIC(p[1])) {
       binary_mode = p[1] > '0';
       p += 2;
       while (*p == ' ') ++p;
     }
 
     // Binary transfer mode
+    if (binary_mode && !card.bftIdle()) {
+      SERIAL_ECHO_MSG("BFT refused: printer busy");
+      return;
+    }
     if ((card.flag.binary_mode = binary_mode)) {
       SERIAL_ECHO_MSG("Switching to Binary Protocol");
       TERN_(HAS_MULTI_SERIAL, card.transfer_port_index = queue.ring_buffer.command_port().index);
     }
-    else
+    else if (p && *p)
       card.openFileWrite(p);
 
   #else

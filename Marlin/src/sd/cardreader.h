@@ -99,6 +99,16 @@ public:
   static char filename[FILENAME_LENGTH],            // DOS 8.3 filename of the selected item
               longFilename[LONG_FILENAME_LENGTH];   // Long name of the selected item
 
+  // A private handle prevents abort/timeout from deleting a UI-selected file.
+  #if ENABLED(BINARY_FILE_TRANSFER)
+    static bool bftIdle(), bftOpen(const char *);
+    static int16_t bftWrite(void *buf, uint16_t len);
+    static bool bftEnd(bool commit);
+  private:
+    static MediaFile bft_file;
+  public:
+  #endif
+
   // Fast! binary file transfer
   #if ENABLED(BINARY_FILE_TRANSFER)
     #if HAS_MULTI_SERIAL

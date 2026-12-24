@@ -84,6 +84,43 @@ char CardReader::filename[FILENAME_LENGTH], CardReader::longFilename[LONG_FILENA
 IF_DISABLED(NO_SD_AUTOSTART, uint8_t CardReader::autofile_index); // = 0
 
 #if ENABLED(BINARY_FILE_TRANSFER)
+  MediaFile CardReader::bft_file;
+  bool CardReader::bftIdle() {
+    return !myfile.isOpen() && !flag.saving && !flag.logging && !flag.abort_sd_printing
+        && !marlin.printJobOngoing() && !marlin.printingIsPaused()
+        #if ENABLED(POWER_LOSS_RECOVERY)
+          && !recovery.info.valid() && (!isMounted() || !jobRecoverFileExists())
+        #endif
+        ;
+  }
+  bool CardReader::bftOpen(const char *name) {
+    if (!bftIdle() || bft_file.isOpen()) return false;
+    if (!isMounted()) mount();
+    if (!isMounted() || !bftIdle()) return false;
+    if (*name == '/') ++name;
+    // This Aquila sender writes only new jobs in the ROOT (8.3 names).
+    // Never resolve an uploaded name against a changing UI directory.
+    if (!*name || strchr(name, '/') || strchr(name, 92)) return false;
+    bft_file.writeError = false; // SdFat keeps old sticky write errors across opens
+    return bft_file.open(&root, name, O_CREAT | O_EXCL | O_WRITE);
+  }
+  int16_t CardReader::bftWrite(void *buf, uint16_t len) {
+    return (isMounted() && bft_file.isOpen()) ? bft_file.write(buf, len) : -1;
+  }
+  bool CardReader::bftEnd(const bool commit) {
+    if (!isMounted() || !bft_file.isOpen()) return false;
+    bool ok = false;
+    if (commit && !bft_file.writeError && bft_file.sync())
+      ok = bft_file.close(); // close performs another sync; propagate its result too
+    else {
+      ok = bft_file.remove(); // remove ONLY the file we exclusively created
+      if (bft_file.isOpen()) bft_file.close();
+      if (commit) ok = false;
+    }
+    // Media errors can leave an incomplete file. Never retry cleanup by name.
+    nrItems = -1;
+    return ok;
+  }
   serial_index_t IF_DISABLED(HAS_MULTI_SERIAL, constexpr) CardReader::transfer_port_index;
 #endif
 
@@ -486,6 +523,9 @@ void CardReader::printSelectedFilename() {
 }
 
 void CardReader::mount() {
+  #if ENABLED(BINARY_FILE_TRANSFER)
+    if (bft_file.isOpen()) return;
+  #endif
   flag.mounted = false;
   nrItems = -1;
   if (root.isOpen()) root.close();
@@ -682,6 +722,8 @@ void CardReader::manage_media() {
  * Used by M22, "Release Media", manage_media.
  */
 void CardReader::release() {
+  // A removed card's handle must never operate on a replacement volume.
+  TERN_(BINARY_FILE_TRANSFER, bft_file.abandonRemovedMedia());
   if (!flag.mounted) return;
 
   // Card removed while printing? Abort!
@@ -798,6 +840,7 @@ void announceOpen(const uint8_t doing, const char * const path) {
  *   - 2 : Resuming from a sub-procedure
  */
 void CardReader::openFileRead(const char * const path, const uint8_t subcall_type/*=0*/) {
+  TERN_(BINARY_FILE_TRANSFER, if (flag.binary_mode) return);
   if (!isMounted()) return openFailed(path);
 
   switch (subcall_type) {
@@ -871,6 +914,7 @@ inline void echo_write_to_file(const char * const fname) {
 // Open a file by DOS path for write
 //
 void CardReader::openFileWrite(const char * const path) {
+  TERN_(BINARY_FILE_TRANSFER, if (flag.binary_mode) return);
   if (!isMounted()) return;
 
   announceOpen(2, path);
@@ -926,6 +970,7 @@ bool CardReader::fileExists(const char * const path) {
 // Delete a file by name in the working directory
 //
 void CardReader::removeFile(const char * const name) {
+  TERN_(BINARY_FILE_TRANSFER, if (flag.binary_mode) return);
   if (!isMounted()) return;
 
   //abortFilePrintNow();
