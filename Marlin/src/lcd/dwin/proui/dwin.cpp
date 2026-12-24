@@ -1485,7 +1485,7 @@ void EachMomentUpdate() {
     Draw_Popup_Bkgd();
     DWINUI::Draw_CenteredString(HMI_data.PopupTxt_Color, 70, GET_TEXT_F(MSG_OUTAGE_RECOVERY));
     DWINUI::Draw_CenteredString(HMI_data.PopupTxt_Color, 147, GET_TEXT_F(MSG_OUTAGE_RECOVERY2));
-    DWINUI::Draw_CenteredString(HMI_data.PopupTxt_Color, 167, GET_TEXT_F(MSG_OUTAGE_RECOVERY2));
+    DWINUI::Draw_CenteredString(HMI_data.PopupTxt_Color, 167, GET_TEXT_F(MSG_OUTAGE_RECOVERY3));
     DWINUI::Draw_Button(BTN_Cancel, 26, 280);
     DWINUI::Draw_Button(BTN_Continue, 146, 280);
     MediaFile *dir = nullptr;
