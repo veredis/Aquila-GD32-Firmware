@@ -2340,8 +2340,12 @@ void MarlinSettings::postprocess() {
           #else
             if (grid_max_x == (GRID_MAX_POINTS_X) && grid_max_y == (GRID_MAX_POINTS_Y)) {
           #endif
-            if (!validating) set_bed_leveling_enabled(false);
-            bedlevel.set_grid(spacing, start);
+            // EEPROM_READ intentionally skips filling RAM during the CRC-only
+            // validation pass. Never apply its uninitialized local coordinates.
+            if (!validating) {
+              set_bed_leveling_enabled(false);
+              bedlevel.set_grid(spacing, start);
+            }
             EEPROM_READ(bedlevel.z_values);            // 9 to 256 floats
           }
           #if ANY(PROUI_EX, PROUI_GRID_PNTS)
