@@ -131,7 +131,17 @@ void DWINUI::MoveBy(xy_int_t point) {
 
 // Draw a Centered string using arbitrary x1 and x2 margins
 void DWINUI::Draw_CenteredString(bool bShow, fontid_t fid, uint16_t color, uint16_t bColor, uint16_t x1, uint16_t x2, uint16_t y, PGM_P const string) {
-  const uint16_t x = _MAX(0U, x2 + x1 - strlen_P(string) * fontWidth(fid)) / 2 - 1;
+  #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+    const uint8_t w = aquila_land::fontWidth(!aquila_land::raw && y<STATUS_Y ? aquila_land::mainFont(fid) : fid);
+    if (!string) return;
+    // The center-at-x overload passes (2*x,0), i.e. [0,2*x].
+    if (!x2 && x1) { x2 = x1; x1 = 0; }
+    const size_t span = (x2 >= x1 ? x2-x1 : 0), chars = strlen_P(string);
+    // Saturate BEFORE subtracting. A long filename or fault must not wrap x to 65535.
+    const uint16_t x = x1 + (chars <= span / w ? (span - chars*w)/2 : 0);
+  #else
+    const uint16_t x = _MAX(0U, x2 + x1 - strlen_P(string) * fontWidth(fid)) / 2 - 1;
+  #endif
   DWIN_Draw_String(bShow, fid, color, bColor, x, y, string);
 }
 
@@ -286,6 +296,10 @@ void DWINUI::Draw_Checkbox(uint16_t color, uint16_t bcolor, uint16_t x, uint16_t
 
 // Clear Menu by filling the menu area with background color
 void DWINUI::ClearMainArea() {
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  if(aquila_land::thumbnail) { aquila_land::thumbnail=false; DWIN_Draw_Dashboard(); }
+#endif
+
   DWIN_Draw_Rectangle(1, HMI_data.Background_Color, 0, TITLE_HEIGHT, DWIN_WIDTH - 1, STATUS_Y - 1);
 }
 

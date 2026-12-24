@@ -29,6 +29,14 @@
 // Included by: dwin/*/dwin_lcd.h
 //
 
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  #if DISABLED(DWIN_LCD_PROUI) || ANY(DACAI_DISPLAY, TJC_DISPLAY)
+    #error "Aquila landscape requires confirmed native DWIN ProUI hardware, not DACAI or TJC."
+  #endif
+  #include "aquila_landscape.h"
+#endif
+
+// DWIN_WIDTH/HEIGHT remain the dimensions of the ProUI logical canvas.
 #if ENABLED(DWIN_MARLINUI_LANDSCAPE)
   #define DWIN_WIDTH  480
   #define DWIN_HEIGHT 272

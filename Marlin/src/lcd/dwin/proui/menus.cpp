@@ -324,6 +324,14 @@ void MenuClass::onScroll(bool dir) {
   if (dir) sel++; else sel--;
   LIMIT(sel, 0, MenuItemCount - 1);
   if (sel != selected) {
+    #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+      if (sel >= topline + TROWS || sel < topline) {
+        topline = sel < topline ? sel : sel - TROWS + 1;
+        selected = sel;
+        draw();
+        return;
+      }
+    #endif
     Erase_Menu_Cursor(line());
     DWIN_UpdateLCD();
     if ((sel - topline) == TROWS) {

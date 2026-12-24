@@ -28,6 +28,9 @@
 //#define DEBUG_DWIN 1
 //#define TJC_DISPLAY         // Enable for TJC display
 //#define DACAI_DISPLAY       // Enable for DACAI display
+#if ENABLED(AQUILA_PROUI_LANDSCAPE) && (PROUI_EX || HAS_TOOLBAR || ENABLED(CV_LASER_MODULE))
+  #error "Landscape prototype supports plain Aquila DWIN BLT only; toolbar, EX and laser layouts are not included."
+#endif
 #define TITLE_CENTERED        // Center Menu Title Text
 
 #if HAS_MESH

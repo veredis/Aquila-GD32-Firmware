@@ -53,7 +53,11 @@ void DWIN_Draw_Popup(const uint8_t icon, T amsg1=nullptr, U amsg2=nullptr, uint8
   }
   DWINUI::ClearMainArea();
   Draw_Popup_Bkgd();
-  if (icon)   DWINUI::Draw_Icon(icon, pos.x, pos.y);
+  #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+    if (icon) DWINUI::Draw_Icon(icon, pos.x, 66); // actual 100px asset ends by physical y=146
+  #else
+    if (icon) DWINUI::Draw_Icon(icon, pos.x, pos.y);
+  #endif
   if (amsg1)  DWINUI::Draw_CenteredString(HMI_data.PopupTxt_Color, 210, amsg1);
   if (amsg2)  DWINUI::Draw_CenteredString(HMI_data.PopupTxt_Color, 240, amsg2);
   if (button) DWINUI::Draw_Button(button, 86, 280, true);

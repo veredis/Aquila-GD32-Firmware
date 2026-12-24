@@ -199,7 +199,7 @@ void Preview::drawFromSD() {
   if (!fileprop.thumbsize) {
     const uint8_t xpos = ((DWIN_WIDTH)  / 2) - 55,  // 55 = iconW/2
                   ypos = ((DWIN_HEIGHT)  / 2) - 125;
-    DWINUI::Draw_Icon(ICON_Info_0, xpos, ypos);
+    DWINUI::Draw_Icon(TERN(AQUILA_PROUI_LANDSCAPE, ICON_Info, ICON_Info_0), TERN(AQUILA_PROUI_LANDSCAPE, 126, xpos), ypos);
     buf.set(PSTR("No " STRINGIFY(THUMBWIDTH) "x" STRINGIFY(THUMBHEIGHT) " Thumbnail"));
     DWINUI::Draw_CenteredString(false, (DWINUI::fontid * 3), DWINUI::textcolor, DWINUI::backcolor, 0, DWIN_WIDTH, (DWIN_HEIGHT / 2), &buf);
   }
@@ -219,9 +219,16 @@ bool Preview::valid() {
 }
 
 void Preview::show() {
-  const uint8_t xpos = ((DWIN_WIDTH) - fileprop.thumbwidth) / 2,
-                ypos = (205 - fileprop.thumbheight) / 2 + 87;
-  DWIN_ICON_Show(xpos, ypos, 0x00);
+  #if ENABLED(AQUILA_PROUI_LANDSCAPE)
+    aquila_land::thumbnail = true;
+    DWIN_Draw_Dashboard();              // keep nozzle and bed live below the preview
+    aquila_land::Physical physical;
+    DWIN_ICON_Show(276, 0, 0x00);       // genuine DWIN's native 200 x 200 JPEG
+  #else
+    const uint8_t xpos = ((DWIN_WIDTH) - fileprop.thumbwidth) / 2,
+                  ypos = (205 - fileprop.thumbheight) / 2 + 87;
+    DWIN_ICON_Show(xpos, ypos, 0x00);
+  #endif
 }
 
 #endif // DWIN_LCD_PROUI && HAS_GCODE_PREVIEW

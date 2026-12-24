@@ -3618,6 +3618,7 @@
 // DWIN / DACAI LCD 4.3" 480x272
 
 #define DWIN_LCD_PROUI          // Pro UI by MRiscoC
+//#define AQUILA_PROUI_LANDSCAPE // Experimental, confirmed DWIN only; NEVER DACAI/TJC.
 //#define DACAI_DISPLAY
 //#define TJC_DISPLAY
 

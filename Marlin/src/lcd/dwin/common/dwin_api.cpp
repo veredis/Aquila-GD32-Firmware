@@ -37,6 +37,14 @@ uint8_t DWIN_SendBuf[11 + DWIN_WIDTH / 6 * 2] = { 0xAA };
 uint8_t DWIN_BufTail[4] = { 0xCC, 0x33, 0xC3, 0x3C };
 uint8_t databuf[26] = { 0 };
 bool need_lcd_update = true;
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  namespace aquila_land { bool raw=false, thumbnail=false, fatal=false; }
+  static aquila_land::Point wirePoint(uint16_t x, uint16_t y) {
+    using namespace aquila_land;
+    if (fatal && !raw && y >= Split) return {0,0,Invalid};
+    return raw ? Point{x,y,x<W && y<H ? Main : Invalid} : map(x,y,thumbnail);
+  }
+#endif
 
 // Send the data in the buffer plus the packet tail
 void DWIN_Send(size_t &i) {
@@ -135,6 +143,14 @@ void DWIN_Frame_Clear(const uint16_t color) {
   //  height: point height 0x01-0x0F
   //  x,y: upper left point
   void DWIN_Draw_Point(uint16_t color, uint8_t width, uint8_t height, uint16_t x, uint16_t y) {
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+    auto q=wirePoint(x,y);
+    if(q.region==aquila_land::Invalid)return;
+    const bool isMain = !aquila_land::raw && q.region==aquila_land::Main;
+    const uint16_t bottom = (!aquila_land::raw && q.region!=aquila_land::Status) ? aquila_land::Footer : aquila_land::H;
+    x=q.x; y=q.y; width=_MIN(width, uint16_t((isMain ? aquila_land::MainW : aquila_land::W)-x)); height=_MIN(height, uint16_t(bottom-y));
+#endif
+
     size_t i = 0;
     DWIN_Byte(i, 0x02);
     DWIN_Word(i, color);
@@ -161,6 +177,13 @@ void DWIN_Frame_Clear(const uint16_t color) {
     const uint16_t map_columns, const uint16_t map_rows,
     const uint8_t *map_data
   ) {
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+    for(uint16_t row=0;row<map_rows;++row) for(uint16_t col=0;col<map_columns;++col)
+      for(uint8_t bit=0;bit<8;++bit) if(map_data[row*map_columns+col] & (1<<bit))
+        DWIN_Draw_Point(color,point_width,point_height,x+(col*8+7-bit)*point_width,y+row*point_height);
+    return;
+#endif
+
     // At how many bytes should we flush the send buffer?
     // One byte is used (hidden) for F_HONE, and we need 4 bytes when appending a point.
     // So we should flush the send buffer when we have less than 5 bytes left.
@@ -211,6 +234,12 @@ void DWIN_Frame_Clear(const uint16_t color) {
 //  xStart/yStart: Start point
 //  xEnd/yEnd: End point
 void DWIN_Draw_Line(uint16_t color, uint16_t xStart, uint16_t yStart, uint16_t xEnd, uint16_t yEnd) {
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  auto p=wirePoint(xStart,yStart), q=wirePoint(xEnd,yEnd);
+  if(p.region==aquila_land::Invalid || q.region!=p.region)return;
+  xStart=p.x;yStart=p.y;xEnd=q.x;yEnd=q.y;
+#endif
+
   size_t i = 0;
   DWIN_Byte(i, 0x03);
   DWIN_Word(i, color);
@@ -227,6 +256,20 @@ void DWIN_Draw_Line(uint16_t color, uint16_t xStart, uint16_t yStart, uint16_t x
 //  xStart/yStart: upper left point
 //  xEnd/yEnd: lower right point
 void DWIN_Draw_Rectangle(uint8_t mode, uint16_t color, uint16_t xStart, uint16_t yStart, uint16_t xEnd, uint16_t yEnd) {
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  auto p=wirePoint(xStart,yStart), q=wirePoint(xEnd,yEnd);
+  // Dashboard instruments reuse a shared logical grid. Keep the end of a
+  // small erase box in its starting instrument, not the neighboring cell.
+  if (!aquila_land::raw && p.region>=aquila_land::Nozzle && p.region<=aquila_land::Z
+      && xEnd>=xStart && xEnd-xStart<=32 && yEnd>=yStart && yEnd-yStart<24) {
+    q = {uint16_t(p.x+xEnd-xStart),uint16_t(p.y+yEnd-yStart),p.region};
+    if(q.x>=480 || q.y>=aquila_land::Footer)return;
+  }
+  if(p.region==aquila_land::Invalid || q.region!=p.region)return;
+  xStart=p.x;yStart=p.y;xEnd=q.x;yEnd=q.y;
+  if (!aquila_land::raw && p.region==aquila_land::Status && xStart==104 && xEnd==375) { xStart=0; xEnd=479; }
+#endif
+
   size_t i = 0;
   DWIN_Byte(i, 0x05);
   DWIN_Byte(i, mode);
@@ -247,6 +290,13 @@ void DWIN_Draw_Rectangle(uint8_t mode, uint16_t color, uint16_t xStart, uint16_t
 //  xEnd/yEnd: bottom right point
 void DWIN_Frame_AreaMove(uint8_t mode, uint8_t dir, uint16_t dis,
                          uint16_t color, uint16_t xStart, uint16_t yStart, uint16_t xEnd, uint16_t yEnd) {
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  auto p=wirePoint(xStart,yStart), q=wirePoint(xEnd,yEnd);
+  if(p.region==aquila_land::Invalid || q.region!=p.region)return;
+  xStart=p.x;yStart=p.y;xEnd=q.x;yEnd=q.y;
+  if(!aquila_land::raw && p.region==aquila_land::Main && dir>=2) dis=aquila_land::small(dis);
+#endif
+
   size_t i = 0;
   DWIN_Byte(i, 0x09);
   DWIN_Byte(i, (mode << 7) | dir);
@@ -284,6 +334,20 @@ void DWIN_Draw_DegreeSymbol(uint16_t Color, uint16_t x, uint16_t y) {
 //  *string: The string
 //  rlimit: To limit the drawn string length
 void DWIN_Draw_String(bool bShow, uint8_t size, uint16_t color, uint16_t bColor, uint16_t x, uint16_t y, PGM_P const string, uint16_t rlimit/*=0xFFFF*/) {
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  auto p=wirePoint(x,y);
+  if(p.region==aquila_land::Invalid || !string)return;
+  bool isMain=!aquila_land::raw && p.region==aquila_land::Main;
+  if(isMain) size=aquila_land::mainFont(size);
+  x=p.x; y=p.y;
+  const uint16_t bound=isMain?272:480;
+  const uint8_t fw=aquila_land::fontWidth(size);
+  const uint16_t bottom = (!aquila_land::raw && p.region!=aquila_land::Status) ? aquila_land::Footer : aquila_land::H;
+  if (y+2*fw>bottom || x>=bound) return;
+  rlimit=_MIN(rlimit, uint16_t((bound-x)/fw), uint16_t(sizeof(DWIN_SendBuf)-12));
+  if(!rlimit)return;
+#endif
+
 
   constexpr uint8_t widthAdjust = 0;
   size_t i = 0;
@@ -320,8 +384,16 @@ void DWIN_JPG_ShowAndCache(const uint8_t id) {
 //  picID: Icon ID
 //  x/y: Upper-left point
 void DWIN_ICON_Show(bool IBD, bool BIR, bool BFI, uint8_t libID, uint8_t picID, uint16_t x, uint16_t y) {
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  auto p=wirePoint(x,y);
+  if (!aquila_land::fitIcon(p,aquila_land::iconSize(picID),aquila_land::raw)) return;
+  x=p.x; y=p.y;
+#endif
+
+#if DISABLED(AQUILA_PROUI_LANDSCAPE)
   NOMORE(x, DWIN_WIDTH - 1);
   NOMORE(y, DWIN_HEIGHT - 1); // -- ozy -- srl
+#endif
   size_t i = 0;
   DWIN_Byte(i, 0x23);
   DWIN_Word(i, x);
@@ -338,8 +410,18 @@ void DWIN_ICON_Show(bool IBD, bool BIR, bool BFI, uint8_t libID, uint8_t picID, 
 //  x/y: Upper-left point
 //  addr: SRAM address
 void DWIN_ICON_Show(bool IBD, bool BIR, bool BFI, uint16_t x, uint16_t y, uint16_t addr) {
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  if (aquila_land::raw) { if(x>=480 || y>=272)return; }
+  else {
+    auto p=wirePoint(x,y); if(p.region==aquila_land::Invalid)return;
+    x=p.x; y=p.y;
+  }
+#endif
+
+#if DISABLED(AQUILA_PROUI_LANDSCAPE)
   NOMORE(x, DWIN_WIDTH - 1);
   NOMORE(y, DWIN_HEIGHT - 1);
+#endif
   size_t i = 0;
   DWIN_Byte(i, 0x24);
   DWIN_Word(i, x);
@@ -369,8 +451,18 @@ void DWIN_JPG_CacheToN(uint8_t n, uint8_t id) {
 //  x/y: Upper-left point
 //  interval: Display time interval, unit 10mS
 void DWIN_ICON_Animation(uint8_t animID, bool animate, uint8_t libID, uint8_t picIDs, uint8_t picIDe, uint16_t x, uint16_t y, uint16_t interval) {
+#if ENABLED(AQUILA_PROUI_LANDSCAPE)
+  if (aquila_land::raw) { if(x>=480 || y>=272)return; }
+  else {
+    auto p=wirePoint(x,y); if(p.region==aquila_land::Invalid)return;
+    x=p.x; y=p.y;
+  }
+#endif
+
+#if DISABLED(AQUILA_PROUI_LANDSCAPE)
   NOMORE(x, DWIN_WIDTH - 1);
   NOMORE(y, DWIN_HEIGHT - 1); // -- ozy -- srl
+#endif
   size_t i = 0;
   DWIN_Byte(i, 0x28);
   DWIN_Word(i, x);
