@@ -145,7 +145,7 @@ void reset_bed_level() {
   /**
    * Print calibration results for plotting or manual frame adjustment.
    */
-  void print_2d_array(const uint8_t sx, const uint8_t sy, const uint8_t precision, const float *values) {
+  void print_mesh_grid(const uint8_t sx, const uint8_t sy, const uint8_t precision, const void *values, mesh_sample_fn sample) {
     #ifndef SCAD_MESH_OUTPUT
       for (uint8_t x = 0; x < sx; ++x) {
         SERIAL_ECHO_SP(precision + (x < 10 ? 3 : 2));
@@ -165,11 +165,7 @@ void reset_bed_level() {
       #endif
       for (uint8_t x = 0; x < sx; ++x) {
         SERIAL_CHAR(' ');
-        #if PROUI_EX
-          const float offset = ProEx.getZvalues(sy, x, y, values);
-        #else
-          const float offset = values[x * sy + y];
-        #endif
+        const float offset = sample(values, x, y);
         if (!isnan(offset)) {
           if (offset >= 0) SERIAL_CHAR('+');
           SERIAL_ECHO(p_float_t(offset, precision));

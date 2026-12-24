@@ -82,7 +82,17 @@ class TemporaryBedLevelingState {
     /**
      * Print calibration results for plotting or manual frame adjustment.
      */
-    void print_2d_array(const uint8_t sx, const uint8_t sy, const uint8_t precision, const float *values);
+    using mesh_sample_fn = float (*)(const void*, uint8_t, uint8_t);
+    void print_mesh_grid(uint8_t sx, uint8_t sy, uint8_t precision, const void *values, mesh_sample_fn sample);
+
+    // Display the active rectangle, but always address the physical C++ row type.
+    template <size_t NX, size_t NY>
+    inline void print_2d_array(const uint8_t sx, const uint8_t sy, const uint8_t precision, const float (&values)[NX][NY]) {
+      if (sx > NX || sy > NY) return;
+      print_mesh_grid(sx, sy, precision, values, [](const void *p, uint8_t x, uint8_t y) {
+        return static_cast<const float (*)[NY]>(p)[x][y];
+      });
+    }
 
   #endif
 
