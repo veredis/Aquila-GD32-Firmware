@@ -51,7 +51,7 @@
     #error "Aquila guarded geometry requires the bilinear ProUI build"
   #endif
   #include "../feature/bedlevel/aquila_geometry.h"
-  AquilaGeometry::UserSettings AquilaGeometry::user = { AquilaGeometry::MIN_INSET };
+  AquilaGeometry::UserSettings AquilaGeometry::user = { AquilaGeometry::MIN_INSET, 110, 110 };
 #endif
 
 #include "endstops.h"

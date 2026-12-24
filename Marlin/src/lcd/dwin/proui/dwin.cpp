@@ -2435,6 +2435,23 @@ void AutoHome() { queue.inject_P(G28_STR); }
   void HomeX() { queue.inject(F("G28X")); }
   void HomeY() { queue.inject(F("G28Y")); }
   void HomeZ() { queue.inject(F("G28Z")); }
+  #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+    // These two menu coordinates are PROBE tip coordinates in mm, not nozzle XY.
+    void SetHomeProbeX() { SetPIntOnClick(10, 185); }
+    void SetHomeProbeY() { SetPIntOnClick(10, 210); }
+    void SelectBackLeftZHome() {
+      AquilaGeometry::user.home_x = 25; AquilaGeometry::user.home_y = 195;
+      ReDrawMenu();
+      LCD_MESSAGE_F("Target set; Save to retain.");
+    }
+    void ConfirmAquilaHomeHere() {
+      Goto_Popup([] { Popup_ConfirmCancel(ICON_HomeZ, F("Probe over clear bed?")); }, [] {
+        const bool go = HMI_flag.select_flag;
+        HMI_ReturnScreen();
+        if (go) queue.inject(F("G28Z H"));
+      });
+    }
+  #endif
 
   #if ALL(INDIVIDUAL_AXIS_HOMING_SUBMENU, MESH_BED_LEVELING)
     void ApplyZAfterHoming() { HMI_data.z_after_homing = MenuData.Value; }
@@ -4395,7 +4412,7 @@ void Draw_MaxAccel_Menu() {
 #if ENABLED(INDIVIDUAL_AXIS_HOMING_SUBMENU)
   void Draw_Homing_Menu() {
     checkkey = Menu;
-    if (SET_MENU(HomingMenu, MSG_HOMING, 9)) {
+    if (SET_MENU(HomingMenu, MSG_HOMING, 9 + 4 * (ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)))) {
       BACK_ITEM(Draw_Prepare_Menu);
       MENU_ITEM(ICON_Homing, MSG_AUTO_HOME, onDrawMenuItem, AutoHome);
       #if ENABLED(NOZZLE_PARK_FEATURE)
@@ -4410,6 +4427,12 @@ void Draw_MaxAccel_Menu() {
       #endif
       #if HAS_Z_AXIS
         MENU_ITEM(ICON_HomeZ, MSG_AUTO_HOME_Z, onDrawMenuItem, HomeZ);
+        #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+          EDIT_ITEM_F(ICON_HomeX, "Z-home probe X", onDrawPIntMenu, SetHomeProbeX, &AquilaGeometry::user.home_x);
+          EDIT_ITEM_F(ICON_HomeY, "Z-home probe Y", onDrawPIntMenu, SetHomeProbeY, &AquilaGeometry::user.home_y);
+          MENU_ITEM_F(ICON_SetHome, "Select back-left spot", onDrawMenuItem, SelectBackLeftZHome);
+          MENU_ITEM_F(ICON_HomeZ, "Home Z here...", onDrawMenuItem, ConfirmAquilaHomeHere);
+        #endif
       #endif
       #if ENABLED(MESH_BED_LEVELING)
         EDIT_ITEM(ICON_ZAfterHome, MSG_Z_AFTER_HOME, onDrawPInt8Menu, SetZAfterHoming, &HMI_data.z_after_homing);

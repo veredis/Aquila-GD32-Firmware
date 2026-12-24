@@ -57,6 +57,13 @@
 #endif
 
 #include "../../lcd/marlinui.h"
+#if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+  #include "../../feature/bedlevel/aquila_geometry.h"
+  static bool aquila_safe_probe_xy(const xy_pos_t &p) {
+    return AquilaGeometry::bounds(probe.min_x(), probe.max_x(), probe.min_y(), probe.max_y(),
+                                  AquilaGeometry::MIN_INSET).contains(p.x, p.y) && probe.can_reach(p);
+  }
+#endif
 
 #if ENABLED(EXTENSIBLE_UI)
   #include "../../lcd/extui/ui_api.h"
@@ -162,7 +169,16 @@
      * Move the Z probe (or just the nozzle) to the safe homing point
      * (Z is already at the right height)
      */
-    IF_DISABLED(PROUI_EX, constexpr) xy_float_t safe_homing_xy = { Z_SAFE_HOMING_X_POINT, Z_SAFE_HOMING_Y_POINT };
+    #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+      const xy_float_t safe_homing_xy = { float(AquilaGeometry::user.home_x), float(AquilaGeometry::user.home_y) };
+      if (!aquila_safe_probe_xy(safe_homing_xy)) {
+        LCD_MESSAGE(MSG_ZPROBE_OUT);
+        SERIAL_ERROR_MSG("Saved Z-home point unreachable; no Z homing.");
+        return;
+      }
+    #else
+      IF_DISABLED(PROUI_EX, constexpr) xy_float_t safe_homing_xy = { Z_SAFE_HOMING_X_POINT, Z_SAFE_HOMING_Y_POINT };
+    #endif
     motion.destination.set(safe_homing_xy, motion.position.z);
 
     TERN_(HOMING_Z_WITH_PROBE, motion.destination -= probe.offset_xy);
@@ -243,6 +259,29 @@
 void GcodeSuite::G28() {
   DEBUG_SECTION(log_G28, "G28", DEBUGGING(LEVELING));
   if (DEBUGGING(LEVELING)) log_machine_info();
+
+  #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+    // "Here" is a no-XY-travel operation, not a shortcut to implicit XY homing.
+    // Test before any clearance, implicit XY home or axis trust mutation.
+    if (parser.seen_test('H')) {
+      const xy_pos_t tip = { motion.position.x + probe.offset_xy.x, motion.position.y + probe.offset_xy.y };
+      if (!parser.seen_test('Z') || parser.seen("XY")
+          || !motion.axis_is_trusted(X_AXIS) || !motion.axis_is_trusted(Y_AXIS)
+          || !aquila_safe_probe_xy(tip)) {
+        LCD_MESSAGE_F("Home XY; check probe over bed");
+        SERIAL_ERROR_MSG("G28 Z H needs trusted XY and probe inside inset; no move.");
+        return;
+      }
+    }
+    else if (parser.seen_test('Z') || !parser.seen("XY")) {
+      const xy_pos_t target = { float(AquilaGeometry::user.home_x), float(AquilaGeometry::user.home_y) };
+      if (!aquila_safe_probe_xy(target)) {
+        LCD_MESSAGE(MSG_ZPROBE_OUT);
+        SERIAL_ERROR_MSG("Saved Z-home point unreachable; no homing move.");
+        return;
+      }
+    }
+  #endif
 
   #if ENABLED(MARLIN_DEV_MODE)
     if (parser.seen_test('S')) {

@@ -54,6 +54,13 @@
  */
 void GcodeSuite::G30() {
 
+  #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+    if (!motion.all_axes_trusted()) {
+      LCD_MESSAGE_F("G30: explicitly home first");
+      SERIAL_ERROR_MSG("G30 requires trusted XYZ; no implicit home or probe move.");
+      return;
+    }
+  #endif
   xy_pos_t probepos = motion.position;
 
   const bool seenX = parser.seenval('X');
@@ -72,7 +79,9 @@ void GcodeSuite::G30() {
     motion.remember_feedrate_scaling_off();
 
     // With VERBOSE_SINGLE_PROBE home only if needed
-    TERN_(VERBOSE_SINGLE_PROBE, process_subcommands_now(F("G28O")));
+    #if DISABLED(AQUILA_GUARDED_MESH) || ENABLED(PROUI_EX)
+      TERN_(VERBOSE_SINGLE_PROBE, process_subcommands_now(F("G28O")));
+    #endif
 
     // Raise after based on the 'E' parameter
     const ProbePtRaise raise_after = parser.boolval('E', true) ? PROBE_PT_STOW : PROBE_PT_NONE;

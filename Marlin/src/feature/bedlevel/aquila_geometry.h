@@ -11,17 +11,24 @@ namespace AquilaGeometry {
   }
   struct Record {
     uint32_t tag;
-    int16_t inset;
-    uint8_t reserved[30];
+    int16_t inset, home_x, home_y;
+    uint8_t reserved[26];
   };
   static_assert(sizeof(Record) == 36, "Aquila geometry must preserve the V90 EEPROM layout");
   struct UserSettings {
-    int16_t inset;
-    void defaults() { inset = MIN_INSET; }
-    Record pack() const { Record r{}; r.tag = SETTINGS_TAG; r.inset = inset; return r; }
+    int16_t inset, home_x, home_y;
+    void defaults() { inset = MIN_INSET; home_x = home_y = 110; }
+    Record pack() const {
+      Record r{}; r.tag = SETTINGS_TAG; r.inset = inset; r.home_x = home_x; r.home_y = home_y; return r;
+    }
     void unpack(const Record &r) {
       defaults();
-      if (r.tag == SETTINGS_TAG && r.inset >= MIN_INSET && r.inset <= MAX_INSET) inset = r.inset;
+      if (r.tag != SETTINGS_TAG) return;
+      if (r.inset >= MIN_INSET && r.inset <= MAX_INSET) inset = r.inset;
+      // Stock slot is all zero, and the inset-only version has zero reserved bytes.
+      if (r.home_x >= 10 && r.home_x <= 185 && r.home_y >= 10 && r.home_y <= 210) {
+        home_x = r.home_x; home_y = r.home_y;
+      }
     }
   };
   extern UserSettings user;
