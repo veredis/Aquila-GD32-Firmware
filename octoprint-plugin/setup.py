@@ -1,0 +1,2 @@
+from setuptools import setup,find_packages
+setup(name="OctoPrint-AquilaFastSD",version="0.3.0",description="One-click, copy-only Aquila Part 2 SD transfer",packages=find_packages(),package_data={"octoprint_aquilafastsd":["static/js/*.js","static/css/*.css"]},include_package_data=True,python_requires=">=3.9,<3.14",install_requires=["pyserial==3.5"],entry_points={"octoprint.plugin":["aquilafastsd=octoprint_aquilafastsd"]},license="MIT")

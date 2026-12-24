@@ -1,0 +1,4 @@
+.aquila-row { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin:.35rem 0; }
+.aquila-copy-name { font-size:.8em; overflow-wrap:anywhere; }
+.aquila-fast-status { padding:.4rem 0; }
+.aquila-fast-status progress { accent-color:#368852; }
