@@ -30,6 +30,9 @@
 
 #include "../../gcode.h"
 #include "../../../feature/bedlevel/bedlevel.h"
+#if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+  #include "../../../feature/bedlevel/aquila_geometry.h"
+#endif
 #include "../../../module/motion.h"
 #include "../../../module/planner.h"
 #include "../../../module/probe.h"
@@ -409,8 +412,14 @@ G29_TYPE GcodeSuite::G29() {
 
     #if ABL_USES_GRID
 
-      const float x_min = probe.min_x(), x_max = probe.max_x(),
-                  y_min = probe.min_y(), y_max = probe.max_y();
+      #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+        const auto hard = AquilaGeometry::bounds(probe.min_x(), probe.max_x(), probe.min_y(), probe.max_y(), AquilaGeometry::MIN_INSET);
+        const auto pref = AquilaGeometry::bounds(hard.l, hard.r, hard.f, hard.b, AquilaGeometry::user.inset);
+        const float x_min = pref.l, x_max = pref.r, y_min = pref.f, y_max = pref.b;
+      #else
+        const float x_min = probe.min_x(), x_max = probe.max_x(),
+                    y_min = probe.min_y(), y_max = probe.max_y();
+      #endif
 
       if (parser.seen('H')) {
         const int16_t size = (int16_t)parser.value_linear_units();
@@ -422,7 +431,11 @@ G29_TYPE GcodeSuite::G29() {
         abl.probe_position_rb.set(parser.linearval('R', x_max), parser.linearval('B', y_max));
       }
 
-      if (!probe.good_bounds(abl.probe_position_lf, abl.probe_position_rb)) {
+      if (
+        #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+          !hard.rectangle(abl.probe_position_lf.x, abl.probe_position_lf.y, abl.probe_position_rb.x, abl.probe_position_rb.y) ||
+        #endif
+          !probe.good_bounds(abl.probe_position_lf, abl.probe_position_rb)) {
         if (DEBUGGING(LEVELING)) {
           DEBUG_ECHOLNPGM("G29 L", abl.probe_position_lf.x, " R", abl.probe_position_rb.x,
                              " F", abl.probe_position_lf.y, " B", abl.probe_position_rb.y);

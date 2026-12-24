@@ -24,6 +24,9 @@
 #if ENABLED(DWIN_LCD_PROUI)
 
 #include "dwin_popup.h"
+#if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+  #include "../../../feature/bedlevel/aquila_geometry.h"
+#endif
 #include "menus.h"
 #include "../../utf8.h"
 #include "../../marlinui.h"
@@ -4582,9 +4585,13 @@ void Draw_MaxAccel_Menu() {
 
   #endif // HAS_PROUI_MESH_EDIT
 
+  #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+    void SetAquilaProbeInset() { SetPIntOnClick(AquilaGeometry::MIN_INSET, AquilaGeometry::MAX_INSET); }
+  #endif
+
   void Draw_MeshSet_Menu() {
     checkkey = Menu;
-    if (SET_MENU(MeshMenu, MSG_MESH_SETTINGS, 7)) {
+    if (SET_MENU(MeshMenu, MSG_MESH_SETTINGS, 7 + (ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)))) {
       BACK_ITEM(Draw_AdvancedSettings_Menu);
       #if ENABLED(ACTIVATE_MESH_ITEM)
         EDIT_ITEM(ICON_UBLActive, MSG_ACTIVATE_MESH, onDrawChkbMenu, SetMeshActive, &planner.leveling_active);
@@ -4594,7 +4601,9 @@ void Draw_MaxAccel_Menu() {
       #elif PROUI_GRID_PNTS
         EDIT_ITEM(ICON_MeshPoints, MSG_MESH_POINTS, onDrawMeshPoints, SetMeshPoints, &HMI_data.grid_max_points);
       #endif
-      #if HAS_PROUI_MESH_EDIT
+      #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+        EDIT_ITEM_F(ICON_ProbeMargin, "Probe inset (mm)", onDrawPIntMenu, SetAquilaProbeInset, &AquilaGeometry::user.inset);
+      #elif HAS_PROUI_MESH_EDIT
         MENU_ITEM(ICON_ProbeMargin, MSG_MESH_INSET, onDrawSubMenu, Draw_MeshInset_Menu);
       #endif
       #if ALL(HAS_HEATED_BED, PREHEAT_BEFORE_LEVELING)

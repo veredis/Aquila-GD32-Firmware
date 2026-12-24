@@ -46,6 +46,14 @@
 
 #include "settings.h"
 
+#if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+  #if DISABLED(AUTO_BED_LEVELING_BILINEAR) || DISABLED(DWIN_LCD_PROUI)
+    #error "Aquila guarded geometry requires the bilinear ProUI build"
+  #endif
+  #include "../feature/bedlevel/aquila_geometry.h"
+  AquilaGeometry::UserSettings AquilaGeometry::user = { AquilaGeometry::MIN_INSET };
+#endif
+
 #include "endstops.h"
 #include "planner.h"
 #include "stepper.h"
@@ -907,7 +915,26 @@ void MarlinSettings::postprocess() {
     constexpr uint32_t strhash32(const char *s, const uint32_t h=0) {
       return *s ? strhash32(s + 1, ((h + *s) << (*s & 3)) ^ *s) : h;
     }
-    constexpr uint32_t build_hash = strhash32(__DATE__ __TIME__);
+    #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+      // Same calibrated GD32 BLT EEPROM layout for portrait, landscape and rebuilds.
+      // If its serialized meanings change (even with identical byte counts), assign a
+      // NEW reviewed ID. A changed layout must not silently import SQG1 or stock.
+      static_assert(sizeof(SettingsData) == 959, "Re-audit Aquila EEPROM V90 size");
+      static_assert(offsetof(SettingsData, e_factors) == 12, "Re-audit Aquila V90: e_factors");
+      static_assert(offsetof(SettingsData, planner_settings) == 13, "Re-audit Aquila V90: planner_settings");
+      static_assert(offsetof(SettingsData, home_offset) == 105, "Re-audit Aquila V90: home_offset");
+      static_assert(offsetof(SettingsData, probe_offset) == 182, "Re-audit Aquila V90: probe_offset");
+      static_assert(offsetof(SettingsData, planner_bed_level_matrix) == 194, "Re-audit Aquila V90: planner_bed_level_matrix");
+      static_assert(offsetof(SettingsData, bilinear_grid_spacing) == 234, "Re-audit Aquila V90: bilinear_grid_spacing");
+      static_assert(offsetof(SettingsData, z_values) == 250, "Re-audit Aquila V90: z_values");
+      static_assert(offsetof(SettingsData, hotendPID) == 600, "Re-audit Aquila V90: hotendPID");
+      static_assert(offsetof(SettingsData, bedPID) == 622, "Re-audit Aquila V90: bedPID");
+      static_assert(offsetof(SettingsData, recovery_enabled) == 654, "Re-audit Aquila V90: recovery_enabled");
+      static_assert(offsetof(SettingsData, dwin_data) == 865, "Re-audit Aquila V90: dwin_data");
+      constexpr uint32_t build_hash = 0x31475153UL; // SQG1: a schema ID, not a release timestamp
+    #else
+      constexpr uint32_t build_hash = strhash32(__DATE__ __TIME__);
+    #endif
   #endif
 
   bool MarlinSettings::validating;
@@ -1132,6 +1159,12 @@ void MarlinSettings::postprocess() {
     {
       #if ABL_PLANAR
         EEPROM_WRITE(planner.bed_level_matrix);
+      #elif ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+        // Only on this bilinear target: same 36-byte unused planar matrix slot,
+        // still part of the normal settings CRC. Old and stock images keep the same layout.
+        const auto geometry = AquilaGeometry::user.pack();
+        static_assert(sizeof(geometry) == sizeof(matrix_3x3), "V90 slot size");
+        EEPROM_WRITE(geometry);
       #else
         dummyf = 0;
         for (uint8_t q = 9; q--;) EEPROM_WRITE(dummyf);
@@ -2039,7 +2072,14 @@ void MarlinSettings::postprocess() {
       #if ENABLED(EEPROM_INIT_NOW)
         uint32_t stored_hash;
         EEPROM_READ_ALWAYS(stored_hash);
-        if (stored_hash != build_hash) {
+        // Same target and V90 layout only: known release + supplied Part 1 images.
+        // Each marker was extracted from its actual .bin. Unexpected builds still
+        // follow upstream recovery; size and CRC are checked below in every case.
+        if (stored_hash != build_hash
+            #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+              && !AquilaGeometry::compatible_predecessor(stored_hash)
+            #endif
+        ) {
           eeprom_error = ERR_EEPROM_CORRUPT;
           break;
         }
@@ -2265,6 +2305,10 @@ void MarlinSettings::postprocess() {
       {
         #if ABL_PLANAR
           EEPROM_READ(planner.bed_level_matrix);
+        #elif ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+          AquilaGeometry::Record geometry{};
+          EEPROM_READ(geometry);
+          if (!validating) AquilaGeometry::user.unpack(geometry);
         #else
           for (uint8_t q = 9; q--;) EEPROM_READ(dummyf);
         #endif
@@ -3487,6 +3531,9 @@ void MarlinSettings::postprocess() {
  * M502 - Reset Configuration
  */
 void MarlinSettings::reset() {
+  #if ENABLED(AQUILA_GUARDED_MESH) && DISABLED(PROUI_EX)
+    AquilaGeometry::user.defaults();
+  #endif
   LOOP_DISTINCT_AXES(i) {
     planner.settings.max_acceleration_mm_per_s2[i] = pgm_read_dword(&_DMA[ALIM(i, _DMA)]);
     #if ENABLED(EDITABLE_STEPS_PER_UNIT)
