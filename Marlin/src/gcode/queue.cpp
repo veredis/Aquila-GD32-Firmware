@@ -494,7 +494,8 @@ void GCodeQueue::get_serial_commands() {
 
           char *apos = strrchr(command, '*');
           if (apos) {
-            uint8_t checksum = 0, count = uint8_t(apos - command);
+            uint8_t checksum = 0;
+            auto count = apos - command;
             while (count) checksum ^= command[--count];
             if (strtol(apos + 1, nullptr, 10) != checksum) {
               gcode_line_error(F(STR_ERR_CHECKSUM_MISMATCH), p);

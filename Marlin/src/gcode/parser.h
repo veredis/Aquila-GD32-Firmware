@@ -61,7 +61,8 @@ private:
 
   #if ENABLED(FASTER_GCODE_PARSER)
     static uint32_t codebits;  // Parameters pre-scanned
-    static uint8_t param[26];  // For A-Z, offsets into command args
+    using param_offset_t = IF<(MAX_CMD_SIZE > 256), uint16_t, uint8_t>::type;
+    static param_offset_t param[26];  // For A-Z, offsets into command args
   #else
     static char *command_args; // Args start here, for slow scan
   #endif

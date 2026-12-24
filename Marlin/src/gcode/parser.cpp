@@ -61,7 +61,7 @@ uint16_t GCodeParser::codenum;
 #if ENABLED(FASTER_GCODE_PARSER)
   // Optimized Parameters
   uint32_t GCodeParser::codebits; // found bits
-  uint8_t GCodeParser::param[26]; // parameter offsets from command_ptr
+  GCodeParser::param_offset_t GCodeParser::param[26]; // parameter offsets from command_ptr
 #else
   char *GCodeParser::command_args; // start of parameters
 #endif
